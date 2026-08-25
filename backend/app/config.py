@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 20
     upload_dir: str = "./data/uploads"
 
+    # Evaluation (FR-038..FR-040 + 2026 practice)
+    eval_judge_enabled: bool = False
+    eval_judge_model: str = "openai/gpt-oss-20b"  # pinned; a judge upgrade is a test-set change
+
     # Observability
     otel_exporter_otlp_endpoint: str = "http://localhost:4318"
     prometheus_enabled: bool = True
