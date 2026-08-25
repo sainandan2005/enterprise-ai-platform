@@ -1,50 +1,46 @@
 [
-  {
-    "id": "q-leave-policy",
-    "question": "How many annual leave days does each employee receive?",
-    "expected_document_ids": ["seed-hr-handbook"],
-    "expected_answer_contains": ["20"]
-  },
-  {
-    "id": "q-expense-limit",
-    "question": "What is the per-person expense limit for team events?",
-    "expected_document_ids": ["seed-fin-expenses"],
-    "expected_answer_contains": ["75"]
-  },
-  {
-    "id": "q-code-review",
-    "question": "Who must approve pull requests before merging?",
-    "expected_document_ids": ["seed-eng-standards"],
-    "expected_answer_contains": ["owner"]
-  },
-  {
-    "id": "q-vpn",
-    "question": "How does an employee get VPN access?",
-    "expected_document_ids": ["seed-it-runbook"],
-    "expected_answer_contains": ["ticket", "IT"]
-  },
-  {
-    "id": "q-remote-work",
-    "question": "How many days per week may employees work remotely?",
-    "expected_document_ids": ["seed-hr-handbook"],
-    "expected_answer_contains": ["two", "2"]
-  },
-  {
-    "id": "q-invoice-terms",
-    "question": "What are the standard payment terms on vendor invoices?",
-    "expected_document_ids": ["seed-fin-expenses"],
-    "expected_answer_contains": ["30"]
-  },
-  {
-    "id": "q-travel-hotel-cap",
-    "question": "What is the hotel nightly cap in tier-1 cities?",
-    "expected_document_ids": ["seed-fin-expenses"],
-    "expected_answer_contains": ["220"]
-  },
-  {
-    "id": "q-mfa",
-    "question": "Which systems require multi-factor authentication?",
-    "expected_document_ids": ["seed-it-runbook"],
-    "expected_answer_contains": ["MFA", "email", "VPN"]
-  }
+  {"id": "q-leave-policy", "stratum": "single_fact", "question": "How many annual leave days does each employee receive?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["20"]},
+  {"id": "q-leave-manager", "stratum": "single_fact", "question": "How many annual leave days do Managers receive?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["25"]},
+  {"id": "q-leave-carryover", "stratum": "single_fact", "question": "How many unused leave days may be carried into the next year?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["5"]},
+  {"id": "q-parental-primary", "stratum": "single_fact", "question": "How long is paid parental leave for the primary caregiver?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["16"]},
+  {"id": "q-remote-days", "stratum": "single_fact", "question": "How many days per week may employees work remotely?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["two"]},
+  {"id": "q-stipend", "stratum": "single_fact", "question": "What is the annual home-office stipend?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["400"]},
+  {"id": "q-401k-match", "stratum": "single_fact", "question": "Up to what percentage of salary does the company match 401(k) contributions?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["4%"]},
+  {"id": "q-expense-limit", "stratum": "single_fact", "question": "What is the per-person expense limit for team events?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["75"]},
+  {"id": "q-invoice-terms", "stratum": "single_fact", "question": "What are the standard payment terms on vendor invoices?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["net 30"]},
+  {"id": "q-early-payment", "stratum": "single_fact", "question": "What early-payment discount is available on vendor invoices?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["2%"]},
+  {"id": "q-hotel-cap-t1", "stratum": "single_fact", "question": "What is the hotel nightly cap in tier-1 cities?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["220"]},
+  {"id": "q-hotel-cap-other", "stratum": "single_fact", "question": "What is the hotel nightly cap outside tier-1 cities?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["160"]},
+  {"id": "q-meal-cap", "stratum": "single_fact", "question": "What is the daily meal reimbursement limit while traveling?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["65"]},
+  {"id": "q-cost-center", "stratum": "single_fact", "question": "Which cost center covers over-cap team event expenses?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["CC-1042"]},
+  {"id": "q-pr-approvals", "stratum": "single_fact", "question": "Who must approve pull requests before merging?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["code owner"]},
+  {"id": "q-two-approvals", "stratum": "single_fact", "question": "What kinds of changes require two pull-request approvals?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["authentication"]},
+  {"id": "q-env-count", "stratum": "single_fact", "question": "How many environments does engineering run?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["three"]},
+  {"id": "q-release-train", "stratum": "single_fact", "question": "On which days do production deployments happen?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["Tuesday"]},
+  {"id": "q-vpn-process", "stratum": "single_fact", "question": "How does an employee get VPN access?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["ticket"]},
+  {"id": "q-laptop-cycle", "stratum": "single_fact", "question": "What is the laptop replacement cycle?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["3-year", "3 year"]},
+  {"id": "q-password-rotation", "stratum": "single_fact", "question": "How often do work passwords rotate?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["90"]},
+  {"id": "q-loaner-laptops", "stratum": "single_fact", "question": "Where can employees get a same-day loaner laptop?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["floor 4"]},
+
+  {"id": "q-multi-hop-leave-vs-sick", "stratum": "multi_hop", "question": "Does taking sick leave reduce my annual leave balance, and how many annual days do I get?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["20"]},
+  {"id": "q-multi-hop-travel-combo", "stratum": "multi_hop", "question": "If I fly internationally for 8 hours and stay in a tier-1 city, what flight class and hotel cap apply?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["premium economy", "220"]},
+  {"id": "q-multi-hop-mfa-systems", "stratum": "multi_hop", "question": "Which systems require MFA and how often do passwords rotate for them?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["email", "90"]},
+  {"id": "q-multi-hop-event-overage", "stratum": "multi_hop", "question": "Our team event will exceed the per-person cap — what approval and cost center are needed?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["VP", "CC-1042"]},
+  {"id": "q-multi-hop-contractor-vpn", "stratum": "multi_hop", "question": "How long do contractors keep VPN access and who approves regular VPN requests?", "expected_document_ids": ["seed-it-runbook"], "expected_answer_contains": ["manager"]},
+  {"id": "q-multi-hop-deploy-hotfix", "stratum": "multi_hop", "question": "If we miss the release train, how do urgent production fixes ship?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["hotfix", "incident-change"]},
+  {"id": "q-multi-hop-ci-and-review", "stratum": "multi_hop", "question": "Besides approvals, what must be true in CI before a merge?", "expected_document_ids": ["seed-eng-standards"], "expected_answer_contains": ["unit tests", "lint"]},
+  {"id": "q-multi-hop-benefits-day-one", "stratum": "multi_hop", "question": "Which insurance coverages start immediately on day one of employment?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["Health", "dental"]},
+
+  {"id": "q-compare-hotel-caps", "stratum": "comparative", "question": "Compare the hotel caps between tier-1 cities and other cities.", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["220", "160"]},
+  {"id": "q-compare-parental", "stratum": "comparative", "question": "Compare parental leave between primary and secondary caregivers.", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": ["16", "6"]},
+  {"id": "q-compare-flight-classes", "stratum": "comparative", "question": "When do domestic and international flights differ in booking class?", "expected_document_ids": ["seed-fin-expenses"], "expected_answer_contains": ["economy", "premium economy"]},
+  {"id": "q-compare-security-levels", "stratum": "comparative", "question": "Do HR policies and finance expense policies have the same security classification requirements?", "expected_document_ids": ["seed-hr-handbook", "seed-fin-expenses"], "expected_answer_contains": []},
+  {"id": "q-compare-leave-vs-carryover", "stratum": "comparative", "question": "Is the leave carryover limit higher or lower than the monthly accrual amount?", "expected_document_ids": ["seed-hr-handbook"], "expected_answer_contains": []},
+
+  {"id": "q-unanswerable-pension", "stratum": "unanswerable", "question": "What is the company pension plan contribution rate?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true},
+  {"id": "q-unanswerable-stock", "stratum": "unanswerable", "question": "When is the next all-hands meeting scheduled?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true},
+  {"id": "q-unanswerable-perf-cycle", "stratum": "unanswerable", "question": "How does the performance review rating scale work?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true},
+  {"id": "q-unanswerable-payroll", "stratum": "unanswerable", "question": "Which payroll provider does the company use?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true},
+  {"id": "q-unanswerable-equity", "stratum": "unanswerable", "question": "What is the vesting schedule for employee equity grants?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true},
+  {"id": "q-unanswerable-wellness", "stratum": "unanswerable", "question": "Does the company offer a gym membership reimbursement?", "expected_document_ids": [], "expected_answer_contains": [], "expect_refusal": true}
 ]
