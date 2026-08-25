@@ -40,6 +40,13 @@ class LogTap(logging.Handler):
 async def lifespan(app: FastAPI):
     from app.database import init_db
 
+    # Fail fast: auth is core; refuse to serve traffic with an unconfigured
+    # signing secret instead of failing on the first login attempt (FR-045).
+    if not settings.secret_key and settings.app_env != "development":
+        raise RuntimeError(
+            "SECRET_KEY is not configured. Set SECRET_KEY in the environment "
+            "before starting the backend."
+        )
     setup_tracing()
     await init_db()
     container = Container()
@@ -72,7 +79,11 @@ app.add_middleware(
 async def observability_middleware(request: Request, call_next):
     request_id = request.headers.get("x-request-id") or new_correlation_id()
     set_request_id(request_id)
-    new_correlation_id()
+    # Reuse the client-visible request id as the correlation id so log lines
+    # join 1:1 with HTTP responses (previously a fresh correlation id was
+    # generated here, orphaning the structured logs from x-request-id).
+    from app.observability.logging import correlation_id_ctx
+    correlation_id_ctx.set(request_id)
     start = time.perf_counter()
     response = await call_next(request)
     latency = time.perf_counter() - start

@@ -17,7 +17,7 @@ from app.models.schemas import (
     ConversationSummary,
     MessageOut,
 )
-from app.observability import get_logger, new_correlation_id, set_request_id
+from app.observability import get_logger, set_request_id
 from app.security import get_current_user, user_profile
 
 logger = get_logger()
@@ -50,7 +50,8 @@ async def chat(payload: ChatRequest, request: Request,
     container = request.app.state.container
     request_id = str(uuid.uuid4())
     set_request_id(request_id)
-    new_correlation_id()
+    from app.observability.logging import correlation_id_ctx
+    correlation_id_ctx.set(request_id)
 
     conversation = await _get_or_create_conversation(db, user, payload.conversation_id, payload.message)
     state = await container.agent.run(payload.message, user_profile(user), db)
@@ -81,6 +82,9 @@ async def chat_stream(payload: ChatRequest, request: Request,
     """SSE stream: emits pipeline events then answer tokens (FR-033)."""
     container = request.app.state.container
     request_id = str(uuid.uuid4())
+    set_request_id(request_id)
+    from app.observability.logging import correlation_id_ctx
+    correlation_id_ctx.set(request_id)
     conversation = await _get_or_create_conversation(db, user, payload.conversation_id, payload.message)
 
     async def event_source():
@@ -106,7 +110,7 @@ async def chat_stream(payload: ChatRequest, request: Request,
         try:
             async for chunk in container.agent.stream_answer(system, user_prompt):
                 if await request.is_disconnected():
-                    print("REQUEST IS DISCONNECTED, BREAKING", flush=True)
+                    logger.debug("client disconnected mid-stream", extra={"extra": {"request_id": request_id}})
                     break
                 answer += chunk
                 yield f"data: {json.dumps({'type': 'delta', 'delta': chunk})}\n\n"
