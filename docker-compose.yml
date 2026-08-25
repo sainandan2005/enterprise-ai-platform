@@ -29,8 +29,10 @@ services:
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
-      # Probe the HTTP API for real readiness (--version only proved the binary exists)
-      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
+      # Probe the HTTP API for real readiness. The qdrant image ships no
+      # curl/wget, so use bash's built-in /dev/tcp (bash IS present; sh is
+      # dash and does not support /dev/tcp).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/6333 && printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"]
       interval: 10s
       timeout: 5s
       retries: 12
