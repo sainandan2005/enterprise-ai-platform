@@ -19,6 +19,13 @@ from app.tools.calculator import safe_eval
 from app.tools.graph_tool import GraphRAGTool, format_graph_result
 from app.tools.llm import LLMProvider
 from app.tools.sql_tool import SqlTool, format_sql_result
+from app.utils.errors import (
+    DatabaseError,
+    GraphError,
+    LLMError,
+    RetrievalFailed,
+    RerankingFailed,
+)
 from app.utils.errors import PlatformError
 
 logger = get_logger()
@@ -59,7 +66,6 @@ class AgentState(TypedDict, total=False):
     search_result: Any
     context: dict[str, Any]
     answer: str
-    answer_stream: Any
     citations: list[Citation]
     tools_used: list[str]
 
@@ -150,7 +156,8 @@ class OrchestrationAgent:
         question = state["question"]
 
         async def _execute_one(tool: str) -> None:
-            """Run one tool with one retry on transient errors."""
+            """Run one tool. Retries once on transient (infra/network) errors only;
+            validation and other deterministic failures fail immediately."""
             last_exc: Exception | None = None
             for attempt in (1, 2):
                 try:
@@ -192,9 +199,21 @@ class OrchestrationAgent:
                             if self._fs else "Filesystem tool unavailable."
                         )
                     return
-                except Exception as exc:  # retry once, then record the failure
+                except Exception as exc:  # noqa: BLE001 — tool boundary
+                    # Retry only transient failures (network/infra/LLM 5xx).
+                    # Deterministic errors (ValidationError etc.) fail fast:
+                    # re-running the same call would produce the same result.
+                    from app.utils.errors import PlatformError
+                    if isinstance(exc, PlatformError) and not isinstance(
+                        exc, (LLMError, DatabaseError, GraphError,
+                              RetrievalFailed, RerankingFailed)
+                    ):
+                        results[tool] = f"tool_error: {exc}"
+                        logger.error("tool failed (non-transient; no retry)",
+                                     extra={"tool": tool, "extra": {"error": str(exc)}})
+                        return
                     last_exc = exc
-                    logger.info("tool failure; retrying once",
+                    logger.info("transient tool failure; retrying once",
                                 extra={"tool": tool, "extra": {"attempt": attempt, "error": str(exc)}})
             results[tool] = f"tool_error: {last_exc}"
             logger.error("tool failed twice", extra={"tool": tool, "extra": {"error": str(last_exc)}})
@@ -208,6 +227,12 @@ class OrchestrationAgent:
         return {**state, "tool_results": results, "citations": state.get("citations", []), "tools_used": tools_used}
 
     async def _aggregate(self, state: AgentState) -> AgentState:
+        """Build the answer prompt and generate the final answer via complete().
+
+        Non-streaming callers get a single string. Streaming callers bypass
+        the graph entirely (run_pipeline + stream_answer), so no async
+        generator ever passes through LangGraph state.
+        """
         from app.observability.tracing import span
         context = state.get("context") or {}
         supplementary = "\n\n".join(
@@ -219,9 +244,13 @@ class OrchestrationAgent:
                 state["question"], context.get("context", ""),
                 state.get("citations", []), supplementary=supplementary,
             )
-        
-        answer_stream = self._llm.stream(system, user)
-        return {**state, "answer_stream": answer_stream, "answer": ""}
+        try:
+            answer = await self._llm.complete(system, user)
+        except Exception as exc:
+            logger.error("answer generation failed",
+                         extra={"extra": {"error": str(exc)}})
+            answer = ""
+        return {**state, "answer": answer}
 
     def _build_graph(self) -> Any:
         graph = StateGraph(AgentState)
@@ -239,17 +268,14 @@ class OrchestrationAgent:
 
     # -- public API --------------------------------------------------------------
     async def run(self, question: str, user: UserProfile, db: AsyncSession) -> AgentState:
-        """Full non-streaming run (for non-streaming /chat endpoint)."""
+        """Full non-streaming run (for non-streaming /chat endpoint).
+
+        _aggregate now calls complete() directly, so the graph returns the
+        final answer — no post-graph buffering needed here.
+        """
         initial: AgentState = {"question": question, "user": user, "db": db}
         state = await self._graph_app.ainvoke(initial)
-        # Consume the answer_stream and store the full answer
-        answer = ""
-        try:
-            async for chunk in state.get("answer_stream") or []:
-                answer += chunk
-        except Exception:
-            pass
-        return {**state, "answer": answer}
+        return {**state, "answer": state.get("answer", "")}
 
     async def run_pipeline(self, question: str, user: UserProfile, db: AsyncSession) -> AgentState:
         """Run classify→plan→tools only. Returns state with context+citations.

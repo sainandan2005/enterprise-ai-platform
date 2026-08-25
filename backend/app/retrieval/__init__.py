@@ -31,11 +31,13 @@ class RetrievalPipeline:
         strategy_factory: RetrievalStrategyFactory,
         query_enhancer=None,
         reranker: Reranker | None = None,
+        vector_store=None,
     ):
         self._embeddings = embeddings
         self._strategies = strategy_factory
         self._enhancer = query_enhancer
         self._reranker = reranker
+        self._vector_store = vector_store
         self._settings = get_settings()
 
     async def retrieve(
@@ -163,11 +165,15 @@ class RetrievalPipeline:
 
     async def fetch_parent_texts(self, parent_ids: list[str]) -> dict[str, str]:
         """Fetch full parent document text for a given list of parent IDs.
-        
+
         Exposes this capability without requiring callers to violate encapsulation
-        by reaching into the underlying store.
+        by reaching into the underlying store. The vector store is injected at
+        construction time; strategies remain the only other consumer.
         """
-        # The vector store is guaranteed to exist on any strategy.
-        # Use the default strategy to access it.
-        store = self._strategies.default._store
+        if self._vector_store is None:
+            # Fallback for pipelines constructed without explicit injection
+            # (tests, legacy call sites): use the default strategy's store.
+            store = self._strategies.default._store
+        else:
+            store = self._vector_store
         return await store.fetch_parent_texts(parent_ids)
