@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.database import async_session_factory, init_db
 from app.graph import GraphClient
 from app.models.orm import User
-from app.security import hash_password
+from app.security import hash_password, verify_password
 
 ALL_ROLES = ["Administrator", "HR", "Finance", "Engineering", "Employee"]
 
@@ -171,11 +171,17 @@ async def seed() -> None:
         for email, name, role, department in DEMO_USERS:
             pwd = f"{base}-{role.lower()}"
             existing = await db.execute(select(User).where(User.email == email))
-            if existing.scalar_one_or_none() is None:
+            user = existing.scalar_one_or_none()
+            if user is None:
                 db.add(User(
                     email=email, full_name=name, role=role, department=department,
                     hashed_password=hash_password(pwd),
                 ))
+            elif not verify_password(pwd, user.hashed_password):
+                # Self-heal: if the stored hash no longer matches the configured
+                # scheme (e.g. SEED_DEFAULT_PASSWORD changed, or the row predates
+                # the per-role suffix), reset it so documented credentials work.
+                user.hashed_password = hash_password(pwd)
         await db.commit()
 
         for statement in BUSINESS_SEED:
