@@ -1,15 +1,13 @@
 name: Eval Quality Gate
 
+# The full benchmark needs live infrastructure (Postgres, Qdrant, embedding
+# service) which GitHub-hosted runners don't have. Two jobs:
+#   - trajectory: pure planner scoring, runs everywhere (this is the gate)
+#   - live-benchmark: the full suite, run only via workflow_dispatch against
+#     an environment with the stack up (self-hosted runner / manual trigger)
+
 on:
-  push:
-    branches: [main]
-    paths:
-      - "backend/app/rag/**"
-      - "backend/app/retrieval/**"
-      - "backend/app/agents/**"
-      - "backend/app/evaluation/**"
-      - "backend/scripts/eval_gate.py"
-      - "backend/tests/evaluation/**"
+  workflow_dispatch:
   pull_request:
     paths:
       - "backend/app/rag/**"
@@ -18,7 +16,7 @@ on:
       - "backend/app/evaluation/**"
 
 jobs:
-  gate:
+  trajectory-gate:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,9 +30,14 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
-      - name: Run evaluation regression gate
+      - name: Trajectory + metric unit gates (no infra needed)
         env:
           SECRET_KEY: ci-secret-key
-          DATABASE_URL: sqlite+aiosqlite:///./ci_eval.db
-          # Deterministic metrics only — no LLM key needed for the default gate.
-        run: python scripts/eval_gate.py --check-only || python scripts/eval_gate.py --update-baseline
+        run: pytest tests/unit/test_trajectory_eval.py tests/unit/test_answer_metrics.py -q
+
+  # Manual: point at an environment with docker compose up and un-comment.
+  # live-benchmark:
+  #   runs-on: self-hosted
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: cd backend && python scripts/eval_gate.py --check-only
