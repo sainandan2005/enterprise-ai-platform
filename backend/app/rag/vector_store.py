@@ -69,6 +69,14 @@ class VectorStore:
         except Exception:
             return 0
 
+    async def count_collection(self, collection_name: str) -> int:
+        """Point count for an arbitrary collection (admin console)."""
+        try:
+            result = await self._client.count(collection_name)
+            return result.count
+        except Exception:
+            return 0
+
     # -- persistence -----------------------------------------------------------
     @staticmethod
     def _point_id(chunk_id: str) -> str:
@@ -232,15 +240,6 @@ class VectorStore:
             chunk.retrieval_source = "keyword"
             docs.append((chunk, point.payload.get("keywords", [])))
         return docs
-
-    async def keyword_search(self, query: str, user: UserProfile, top_n: int,
-                             filters: dict | None = None) -> list[RetrievedChunk]:
-        """Backwards-compatible helper; keyword ranking lives in HybridSearchStrategy."""
-        from app.retrieval.strategies import BM25Scorer, tokenize
-
-        terms = tokenize(query)
-        docs = await self.fetch_keyword_documents(terms, user, limit=top_n, filters=filters)
-        return BM25Scorer().score(terms, docs)[:top_n]
 
     # -- parent-child (FR-016) ---------------------------------------------------
     async def fetch_parent_texts(self, parent_ids: list[str]) -> dict[str, str]:

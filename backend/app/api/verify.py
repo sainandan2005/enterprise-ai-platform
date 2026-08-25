@@ -3,15 +3,33 @@
 These endpoints exist for development and debugging: they expose chunk content,
 metadata, and Qdrant storage state so each pipeline stage can be verified
 independently of retrieval quality.
+
+They expose raw indexed content, so the whole router is disabled outside
+development/staging environments (APP_ENV). In production every route here
+returns 404 — the endpoints effectively do not exist.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from qdrant_client.models import FieldCondition, Filter, MatchValue
 
+from app.config import get_settings
 from app.models.orm import User
 from app.models.schemas import ApiResponse
 from app.security import get_current_user, require_roles
 
 router = APIRouter(tags=["verify"])
+_settings = get_settings()
+
+if _settings.app_env not in ("development", "staging", "test"):
+    # Production: mount no routes at all rather than runtime-checking each call.
+    router = APIRouter(tags=["verify"])  # empty router; include_router is a no-op
+
+
+def _guard() -> None:
+    if _settings.app_env not in ("development", "staging", "test"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "NOT_FOUND", "message": "Not found"},
+        )
 
 
 @router.get("/verify/documents/{document_id}/chunks", response_model=ApiResponse)

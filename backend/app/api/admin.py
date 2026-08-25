@@ -103,9 +103,16 @@ async def admin_collections(request: Request,
                             user: User = Depends(require_roles("Administrator"))):
     container = request.app.state.container
     collections = await container.vector_store.list_collections()
-    return ApiResponse(success=True, data=[{
-        "name": name, "points": await container.vector_store.count(),
-    } for name in collections])
+    # Per-collection point counts (the old code returned the same global
+    # count for every collection name).
+    data = []
+    for name in collections:
+        try:
+            points = await container.vector_store.count_collection(name)
+        except Exception:
+            points = 0
+        data.append({"name": name, "points": points})
+    return ApiResponse(success=True, data=data)
 
 
 @router.get("/admin/users", response_model=ApiResponse)
