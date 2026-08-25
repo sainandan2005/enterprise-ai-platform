@@ -13,7 +13,6 @@ Welcome. This suite augments rather than duplicates `../specs/`. Read this first
 | [Evaluation](./evaluation/) | Benchmarks, metrics, runs |
 | [Troubleshooting](./troubleshooting/) | Common operational issues + fixes |
 | [FAQ](./faq/) | Answers to common platform questions |
-| [Portfolio](./portfolio/) | Executive summary, pitch deck, interview guide, demo script |
 
 > Specifications (`../specs/`) remain the source of truth. These guides explain *how* to use the platform; if anything contradicts the specs, the specs win.
 

@@ -46,8 +46,16 @@ See [`.env.example`](../../.env.example). The critical ones:
 
 - `GROQ_API_KEY` — required; obtain at https://console.groq.com/keys
 - `SECRET_KEY` — required for JWT; backend refuses to boot without it
+- `NEO4J_PASSWORD` — **required**; compose fails fast if unset (no default password is baked in)
+- `SEED_DEFAULT_PASSWORD` — required for demo accounts; seeded logins are `<base>-<role>` (e.g. `...-administrator`)
+- `GROQ_MODEL` — defaults to `openai/gpt-oss-120b`
 - `DATABASE_URL` — defaults to `postgresql+asyncpg://eap:eap@localhost:5433/eap`
-- `QDRANT_HOST`, `NEO4J_URI`, `NEO4J_PASSWORD`, `EMBEDDING_SERVICE_URL`, `RERANKER_SERVICE_URL`
+- `QDRANT_HOST`, `NEO4J_URI`, `EMBEDDING_SERVICE_URL`, `RERANKER_SERVICE_URL`
+
+The backend also validates the embedding dimension at startup: if the
+embedding service reports a dimension different from `EMBEDDING_DIMENSION`,
+startup fails with an explicit error (this prevents silently corrupting the
+vector collection after a model change).
 
 ## Data persistence
 

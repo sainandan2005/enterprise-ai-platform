@@ -55,4 +55,11 @@ Follow `specs/coding-standards.md`:
 - Unit tests: pure logic (validators, chunking, metrics) with fakes
 - Integration tests: API + DB flows via httpx TestClient; live services only via `@pytest.mark.live`
 - E2E: full chat workflows
-- Run: `cd backend && pytest` (132 tests) or `pytest -m live` for container-dependent suite
+- Run: `cd backend && pytest` or `pytest -m live` for the container-dependent suite
+
+## Implementation notes & deviations
+
+See [implementation-notes.md](./implementation-notes.md) for deliberate
+choices a spec reader might not expect: query enhancement defaulting to off
+(FR-015), relationship_query planning two tools (FR-028), live tests being
+opt-in (FR-050), and demo password handling.

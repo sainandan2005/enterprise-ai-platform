@@ -9,7 +9,7 @@ around an agentic orchestrator, Objective Evaluation harness, and an
 event-driven observability layer.**
 
 [![Framework](https://img.shields.io/badge/framework-FastAPI-009688)](https://fastapi.tiangolo.com)
-[![Backend](https://img.shields.io/badge/backend-Python_3.14-3776AB?logo=python)](https://docs.python.org/3.14/)
+[![Backend](https://img.shields.io/badge/backend-Python_3.11+-3776AB?logo=python)](https://www.python.org/)
 [![Agent Orchestration](https://img.shields.io/badge/agent-LangGraph-ff6d5a)](https://www.langchain.com/langgraph)
 [![Vector DB](https://img.shields.io/badge/vector_db-Qdrant-6933ff)](https://qdrant.tech)
 [![Graph DB](https://img.shields.io/badge/graph_db-Neo4j-blue)](https://neo4j.com)
@@ -19,7 +19,7 @@ event-driven observability layer.**
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/anthropics/mcp)
 [![Observability](https://img.shields.io/badge/observability-Prometheus%2B%20Grafana-orange)](https://prometheus.io)
 [![Containers](https://img.shields.io/badge/containers-Docker_&_Docker_Compose-blue)](https://docs.docker.com)
-[![Tests](https://img.shields.io/badge/tests-132_passing-brightgreen)](#testing)
+[![Tests](https://img.shields.io/badge/tests-verified__via__CI-brightgreen)](../../actions/workflows/backend-ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
 
 <br />
@@ -170,9 +170,9 @@ flowchart TB
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | FastAPI, Python 3.14, SQLAlchemy 2 (async) |
+| Backend | FastAPI, Python 3.11+ (CI-verified), SQLAlchemy 2 (async) |
 | Agent | LangGraph (StateGraph) |
-| LLM | Groq — `llama-3.3-70b-versatile` (swappable) |
+| LLM | Groq — `openai/gpt-oss-120b` (swappable) |
 | Embeddings | BGE-small-en-v1.5 (isolated embedding-service) |
 | Reranker | BGE-reranker-base (isolated reranker-service) |
 | Vector DB | Qdrant |
@@ -201,7 +201,7 @@ enterprise-ai-platform/
 
 ## Installation
 
-Prerequisites: Docker Desktop ≥ 4, Python 3.12+, Node 20+.
+Prerequisites: Docker Desktop ≥ 4, Python 3.11+, Node 20+.
 
 ```bash
 git clone <repo-url>
