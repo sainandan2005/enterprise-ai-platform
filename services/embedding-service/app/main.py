@@ -6,16 +6,19 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 model = None
+model_dimension = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global model
+    global model, model_dimension
     from sentence_transformers import SentenceTransformer
 
     model_name = os.getenv("EMBEDDING_MODEL_NAME", "BAAI/bge-small-en-v1.5")
     device = os.getenv("EMBEDDING_DEVICE", "cpu")
     model = SentenceTransformer(model_name, device=device)
+    # Cache the true dimension once at startup instead of probing per request.
+    model_dimension = int(model.get_sentence_embedding_dimension())
     yield
 
 
@@ -34,7 +37,12 @@ class EmbedResponse(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model_loaded": model is not None, "service": "embedding-service"}
+    return {
+        "status": "ok",
+        "model_loaded": model is not None,
+        "service": "embedding-service",
+        "dimension": model_dimension,
+    }
 
 
 @app.post("/embed", response_model=EmbedResponse)

@@ -38,6 +38,7 @@ class Container:
             strategy_factory=self.retrieval_strategy_factory,
             query_enhancer=self.query_enhancer,
             reranker=self.reranker if self._settings.reranker_enabled else None,
+            vector_store=self.vector_store,
         )
         self.ingestion = IngestionService(self.embeddings, self.vector_store)
         self.sql_tool = SqlTool(self.llm)
@@ -52,6 +53,30 @@ class Container:
 
     async def startup(self) -> None:
         await self.vector_store.ensure_collection()
+        # Verify the configured embedding dimension against what the service
+        # actually loaded — a mismatch means EMBEDDING_MODEL_NAME changed
+        # without updating config, and would silently corrupt retrieval.
+        import httpx
+
+        from app.observability import get_logger
+
+        logger = get_logger()
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(f"{self._settings.embedding_service_url}/health")
+                reported = (resp.json() or {}).get("dimension")
+        except Exception:
+            reported = None  # service may still be starting; readiness checks cover it
+        if reported is not None and reported != self._settings.embedding_dimension:
+            raise RuntimeError(
+                f"Embedding dimension mismatch: {self._settings.embedding_service_url} "
+                f"reports dimension={reported} but EMBEDDING_DIMENSION="
+                f"{self._settings.embedding_dimension}. Update configuration "
+                f"or restore the original embedding model."
+            )
+        if reported is not None:
+            logger.info("embedding dimension verified",
+                        extra={"extra": {"dimension": reported}})
 
     async def shutdown(self) -> None:
         await self.graph_client.close()

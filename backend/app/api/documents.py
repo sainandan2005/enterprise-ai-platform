@@ -44,10 +44,15 @@ async def upload_document(
     db: AsyncSession = Depends(get_db),
 ):
     data = await file.read()
-    if len(data) > 50 * 1024 * 1024:
+    # Single source of truth for the size limit: settings.max_upload_size_mb
+    # (ingestion.validate_upload enforces the same limit; this early check
+    # returns the platform-standard 413 envelope before any processing).
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    if len(data) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail={"code": "PAYLOAD_TOO_LARGE", "message": "File exceeds the 50MB limit"}
+            detail={"code": "PAYLOAD_TOO_LARGE",
+                    "message": f"File exceeds the {settings.max_upload_size_mb}MB limit"}
         )
     # Least privilege by default (NFR-011): uploader's role + Administrator,
     # deduplicated while preserving order.

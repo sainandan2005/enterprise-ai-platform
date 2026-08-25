@@ -58,6 +58,22 @@ class HttpEmbeddingProvider(EmbeddingProvider):
                 except httpx.HTTPError as exc:
                     raise RetrievalFailed(f"Embedding service error: {exc}") from exc
                 payload = response.json()
+                # Trust the model, not the config: the service reports the real
+                # dimension per response. A mismatch with the configured value
+                # means the configured EMBEDDING_MODEL_NAME is stale — surface
+                # it loudly instead of corrupting the vector collection.
+                actual_dim = len(payload["embeddings"][0]) if payload["embeddings"] else None
+                if actual_dim is not None and self._dimension != actual_dim:
+                    logger.error(
+                        "embedding dimension mismatch: configured=%d actual=%d — "
+                        "update EMBEDDING_DIMENSION / EMBEDDING_MODEL_NAME",
+                        self._dimension, actual_dim,
+                        extra={"extra": {"configured": self._dimension, "actual": actual_dim}},
+                    )
+                    raise RetrievalFailed(
+                        f"Embedding dimension mismatch: service returns {actual_dim}, "
+                        f"config expects {self._dimension}"
+                    )
                 vectors.extend(payload["embeddings"])
                 logger.info("embeddings generated", extra={"extra": {"batch": len(batch)}})
 
