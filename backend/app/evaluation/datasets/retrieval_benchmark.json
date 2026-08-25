@@ -1,0 +1,50 @@
+[
+  {
+    "id": "q-leave-policy",
+    "question": "How many annual leave days does each employee receive?",
+    "expected_document_ids": ["seed-hr-handbook"],
+    "expected_answer_contains": ["20"]
+  },
+  {
+    "id": "q-expense-limit",
+    "question": "What is the per-person expense limit for team events?",
+    "expected_document_ids": ["seed-fin-expenses"],
+    "expected_answer_contains": ["75"]
+  },
+  {
+    "id": "q-code-review",
+    "question": "Who must approve pull requests before merging?",
+    "expected_document_ids": ["seed-eng-standards"],
+    "expected_answer_contains": ["owner"]
+  },
+  {
+    "id": "q-vpn",
+    "question": "How does an employee get VPN access?",
+    "expected_document_ids": ["seed-it-runbook"],
+    "expected_answer_contains": ["ticket", "IT"]
+  },
+  {
+    "id": "q-remote-work",
+    "question": "How many days per week may employees work remotely?",
+    "expected_document_ids": ["seed-hr-handbook"],
+    "expected_answer_contains": ["two", "2"]
+  },
+  {
+    "id": "q-invoice-terms",
+    "question": "What are the standard payment terms on vendor invoices?",
+    "expected_document_ids": ["seed-fin-expenses"],
+    "expected_answer_contains": ["30"]
+  },
+  {
+    "id": "q-travel-hotel-cap",
+    "question": "What is the hotel nightly cap in tier-1 cities?",
+    "expected_document_ids": ["seed-fin-expenses"],
+    "expected_answer_contains": ["220"]
+  },
+  {
+    "id": "q-mfa",
+    "question": "Which systems require multi-factor authentication?",
+    "expected_document_ids": ["seed-it-runbook"],
+    "expected_answer_contains": ["MFA", "email", "VPN"]
+  }
+]
