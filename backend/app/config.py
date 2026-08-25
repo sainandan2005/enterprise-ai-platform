@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     # Groq
     groq_api_key: str = ""
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was deprecated by Groq (404s)
 
     # Databases
     database_url: str = "postgresql+asyncpg://eap:eap@localhost:5433/eap"
@@ -79,8 +79,6 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = [
         "http://localhost:3000", "http://127.0.0.1:3000",
-        "http://localhost:3001", "http://127.0.0.1:3001",
-        "http://localhost:3002", "http://127.0.0.1:3002"
     ]
 
 
