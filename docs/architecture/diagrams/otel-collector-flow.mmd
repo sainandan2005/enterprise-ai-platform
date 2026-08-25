@@ -1,0 +1,4 @@
+%% 31. OpenTelemetry flow
+flowchart LR;
+    Backend -->|OTLP HTTP| Collector[otel-collector<br/>:4318]
+    Collector --> Jaeger

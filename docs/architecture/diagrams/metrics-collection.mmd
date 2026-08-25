@@ -1,0 +1,5 @@
+%% 30. Metrics collection
+flowchart LR;
+    Backend["Backend events"] --> Registry[Prometheus counters/<br/> histograms / gauges]
+    Registry -->|scrape /api/v1/metrics| Prom[Prometheus]
+    Prom --> Graf[Grafana dashboards]

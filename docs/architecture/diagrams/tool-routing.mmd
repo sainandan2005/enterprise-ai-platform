@@ -1,0 +1,11 @@
+%% 15. Tool routing: source-of-truth-first
+flowchart TD;
+    Q[User question] --> C{Agent classifies}
+    C -->|structured| SQL[SQL tool]
+    C -->|relationship| Graph[GraphRAG]
+    C -->|documents| RAG[Enterprise RAG]
+    C -->|arithmetic| Calc[Calculator]
+    C -->|multi| Both[SQL + RAG]
+    C -->|other| None[General conversation]
+    Both --> SQL
+    Both --> RAG

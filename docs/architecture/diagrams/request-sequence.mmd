@@ -1,0 +1,14 @@
+%% 24. Request lifecycle sequence (one API call end-to-end)
+sequenceDiagram
+    autonumber;
+    User->>Frontend: ask question;
+    Frontend->>Backend: POST /api/v1/chat;
+    Backend->>Auth: verify JWT;
+    Auth-->>Backend: user profile;
+    Backend->>Agent: invoke(classify → plan → plan);
+    Agent->>Retriever: enhance → hybrid retrieve;
+    Retriever-->>Agent: citations+chunks;
+    Agent->>}Context: dedupe + trim + citation metadata;
+    Agent->>LLM: final prompt;
+    LLM-->>Frontend: SSE stream;
+    Frontend-->>User: streaming answer;

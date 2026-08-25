@@ -1,0 +1,7 @@
+%% 10. Parent-child retrieval — returns parents when children are found
+flowchart TD;
+    Hit["Child chunk hit<br/>parent_id = X"]
+    Store[Fetch Parent text<br/>from Qdrant keyed by parent_id]
+    Prompt["Context engineer injects:<br/>parent title + parent body"]
+    Answer[LLM uses expanded context]
+    Hit --> Store --> Prompt --> Answer

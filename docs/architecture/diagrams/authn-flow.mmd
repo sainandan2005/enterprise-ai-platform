@@ -1,0 +1,7 @@
+%% 20. Authentication flow
+sequenceDiagram;
+    actor User
+    User->>Backend: POST /api/v1/auth/login {email, password}
+    Backend->>Postgres: lookup user, bcrypt verify
+    Backend-->>User: {access_token, refreshToken}
+    User->>Backend: Authorization: Bearer <access_token>

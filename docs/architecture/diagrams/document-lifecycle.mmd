@@ -1,0 +1,8 @@
+%% 26. Document lifecycle
+stateDiagram-v2;
+    [*] --> Uploaded: POST /api/v1/documents → metadata + chunking
+    Uploaded --> Indexed: vectors in Qdrant
+    Indexed --> Searchable: documents list endpoint
+    Searchable --> Querable: chunks searchable
+    Querable --> Removed: document deleted (vectors removed too)
+    Removed --> [*]

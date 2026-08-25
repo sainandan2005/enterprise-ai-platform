@@ -1,0 +1,18 @@
+%% 8. Query enhancement pipeline (optional; one per config knob)
+flowchart LR;
+    Q[Query]
+    Qw[rewrite enabled?]
+    Qe[expansion enabled?]
+    Qm[multi_query enabled?]
+    Qh[HyDE enabled?]
+    Any{Any enabled?}
+    End["queries_executed[]"]
+    Q --> Qw -->|yes| Applyrw[Apply step]
+    Qw --> Qe -->|yes| Applyex[Apply step]
+    Qe --> Qm -->|yes| Applymq[Apply step]
+    Qm --> Qh -->|yes| Applyh[Apply step]
+    Applyrw --> End
+    Applyex --> End
+    Applymq --> End
+    Applyh --> End
+    Any -->|"no off"| End

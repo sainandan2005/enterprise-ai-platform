@@ -1,0 +1,43 @@
+%% 1. Overall System Architecture
+%% Fits: platform topology; container grouping and network boundaries
+flowchart TB;
+    subgraph Clients["Clients"]
+        User[User]
+        Browser[Next.js App<br/>Port 3000]
+        CLI[Test harness<br/>pytest]
+    end
+
+    subgraph Platform["enterprise-ai-platform (docker compose)"]
+        subgraph App["Application Tier"]
+            Backend[FastAPI Backend<br/>Port 8000<br/>LangGraph Agent]
+        end
+
+        subgraph AI["AI Services"]
+            Embed[Embedding Service<br/>BGE-small-en-v1.5<br/>Port 8001]
+            Rerank[Reranker Service<br/>BGE-reranker-base<br/>Port 8002]
+        end
+
+        subgraph Datastores["Datastores"]
+            PG[(PostgreSQL 16<br/>Users, documents,<br/>revenue, leave)]
+            QD[(Qdrant<br/>Chunks + vectors<br/>enterprise-documents)]
+            NJ[(Neo4j 5<br/>Org relationships)]
+        end
+
+        subgraph Obs["Observability"]
+            Prom[Prometheus<br/>Port 9090 -- scrapes /api/v1/metrics]
+            Graf[Grafana<br/>Port 3001<br/>Dashboards]
+            OTLP[OTLP Collector<br/>4318]
+        end
+    end
+
+    User --> Browser --> Backend
+    CLI --> Backend
+    Backend --> Embed
+    Backend --> Rerank
+    Backend --> PG
+    Backend --> QD
+    Backend --> NJ
+    Backend --> Prom
+    Backend --> OTLP
+    OTLP --> Prom
+    Prom --> Graf

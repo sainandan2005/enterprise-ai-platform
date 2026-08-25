@@ -1,0 +1,6 @@
+%% 11. Reranking pipeline (cross-encoder)
+flowchart LR;
+    Candidates[N retrieved candidates] -- pieces --> Packet[Candidates to rerank<br/>as pieces = [q, doc_i]]
+    Packet --> Service[Reranker Service<br/>BGE-reranker-base]
+    Service --> Scores[Cross-encoder scores]
+    Scores -->|sort desc| TopK[Top-N after rerank]

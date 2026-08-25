@@ -1,0 +1,13 @@
+%% 32. End-to-End request flow (employee asks about leave policy)
+flowchart TD;
+    User[Employee: question] --> Login[JWT login]
+    Login --> Chat
+    Chat[POST /chat] --> Agent
+    Agent --> Classified
+    Classified --> Plan[Plan tools: enterprise_rag only]
+    Plan --> RAG[Retrieve secure chunks]
+    RAG -->| metadata filter| Ctx[Assemble context + expand parents]
+    Ctx --> Prompt[Build prompt]
+    Prompt --> Groq
+    Groq --> Stream[Stream tokens]
+    Stream --> Answer[Cited Answer]

@@ -1,0 +1,7 @@
+%% 27. Evaluation pipeline
+flowchart LR;
+    Dataset[benchmark dataset\n8 questions] --> Runner[evaluation.run]
+    Runner --> Metric[Recall@K / Precision@K / MRR / nDCG]
+    Runner --> Quality[groundedness • citation coverage • hallucination flag]
+    Metric --> Report[(evaluation_runs\nPostgreSQL)]
+    Quality --> Report

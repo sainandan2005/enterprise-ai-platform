@@ -1,0 +1,22 @@
+name: Docs Lint
+
+on:
+  push:
+    branches: [main]
+    paths: ["specs/**"]
+  pull_request:
+    paths: ["specs/**"]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check specs are non-empty
+        run: |
+          fail=0
+          for f in specs/*.md; do
+            [ -s "$f" ] || { echo "EMPTY: $f"; fail=1; }
+          done
+          [ $fail -eq 0 ] || exit 1
+          echo "All spec documents present and non-empty"

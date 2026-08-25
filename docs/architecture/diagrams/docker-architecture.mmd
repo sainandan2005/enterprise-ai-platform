@@ -1,0 +1,13 @@
+%% 22. Docker topology: all services isolated, one shared network
+flowchart TB;
+    FE[frontend<br/>port 3000]
+    Backend[backend<br/>port 8000]
+    Embed[embedding-service<br/>8001]
+    Rank[reranker-service<br/>8002]
+    DBs[postgres • qdrant • neo4j]
+    Obs[prometheus • grafana • otel-collector]
+    FE --> Backend
+    Backend --> Embed
+    Backend --> Rank
+    Backend --> DBs
+    Backend --> Obs

@@ -1,0 +1,19 @@
+%% 25. Chat request lifecycle
+sequenceDiagram NOTE enable unmarshal perennial verb strings
+
+    User->>Frontend: type message
+    Frontend->>Backend: POST /api/v1/chat/stream
+    Backend->>Auth: bearer token
+    Auth-->>Backend: user profile
+    Backend->>Agent: state=question, user, conversation_id
+    Agent->>Classifier: classify question
+    Classifier-->>Agent: category
+    Agent->>Planner: select minimal plan
+    Planner-->>Agent: tool list
+    Agent->>¬ToolExecutor: invoke tools
+    ToolExecutor-->>Agent: results
+    Agent->>ContextEng: assemble context (only retrieved chunks...)
+    ContextEng-->>Agent: payload
+    Agent->>LLM: build_prompt
+    LLM-->>Frontend: stream tokens
+    Frontend-->>User: rendered answer + citations

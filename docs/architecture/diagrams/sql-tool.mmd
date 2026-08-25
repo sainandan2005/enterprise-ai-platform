@@ -1,0 +1,7 @@
+%% 16. SQL tool: what happens inside the box
+flowchart LR;
+    Q[Question] --> Gen[LLM text-to-SQL<br/>schema-aware]
+    Gen --> Validate[SQL validator:<br/>reject writes / select-only<br/> ensures LIMIT present]
+    Validate -->|ok| Exec[(postgres.run<br/>GET only)]
+    Validate -->|bad| Rej[Reject → 422]
+    Exec --> Result[rows]

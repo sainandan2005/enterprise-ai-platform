@@ -1,0 +1,24 @@
+%% 9. Hybrid Search — semantic + lexical fused via RRF
+flowchart TB;
+    subgraph Inputs
+        QVec[Query Vector<br/>from embedding service]
+        QTerms[Query Tokens]
+    end
+    subgraph Retrieval
+        Vec[Semantic Search]
+        Lex[BM25 Keyword]
+    end
+    subgraph Weights
+        W1[α = HYBRID_SEMANTIC_WEIGHT<br/>= 0.7]
+        W2[β = HYBRID_KEYWORD_WEIGHT<br/>= 0.3]
+    end
+    subgraph Fusion
+        RRF[Reciprocal Rank Fusion]
+    end
+    QVec --> Vec
+    QTerms --> Lex
+    Vec --> RRF
+    Lex --> RRF
+    W1 --> RRF
+    W2 --> RRF
+    RRF --> Candidates[Fused Candidates]

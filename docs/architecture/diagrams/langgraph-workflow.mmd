@@ -1,0 +1,12 @@
+%% 14. LangGraph agent workflow
+stateDiagram-v2;
+    [*] --> classify
+    classify --> plan: category determined
+    plan --> execute_tools: minimal-tool plan ready
+    execute_tools --> sql_tool: when need structured
+    execute_tools --> enterprise_rag: when documents needed
+    execute_tools --> graphrag: when relationships needed
+    execute_tools --> calculator: when arithmetic
+    execute_tools --> filesystem: when uploaded file inspection
+    execute_tools --> aggregate: all tools finished
+    aggregate --> done: final answer synthesized

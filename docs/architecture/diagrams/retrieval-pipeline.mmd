@@ -1,0 +1,24 @@
+%% 7. Retrieval pipeline: query → enhancement → rerank → candidates
+flowchart TD;
+    Q[User Query]
+    Enhance{"Enhancements<br/>enabled?"}
+    Rewrite[Query Rewrite]
+    Expand[Query Expansion]
+    Multi[Multi-Query]
+    HydeIng[HydE injection]
+    NoEnh[Original query]
+    Strategy{"Strategy<br/>hybrid | vector | keyword"}
+    Semantic[Vector search]
+    Keyword[Keyword/BM25]
+    Merge[Reciprocal Rank Fusion]
+    Threshold[Min similarity filter]
+    Rerank[Rerank Service<br/>BGE reranker base]
+    Candidates[List of retrieved chunks]
+    Q --> Enhance
+    Enhance --> Rewrite --> Expand --> Multi --> HydeIng --> Strategy
+    Enhance --> NoEnh --> Strategy
+    Strategy --> Semantic
+    Strategy --> Keyword
+    Semantic --> Merge
+    Keyword --> Merge
+    Merge --> Threshold --> Rerank --> Candidates

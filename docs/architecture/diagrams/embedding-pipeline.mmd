@@ -1,0 +1,5 @@
+%% 6. How embeddings are generated (isolated service)
+flowchart LR;
+    Chunk[Chunk ready] -->|"batch of texts"| EmbedService[Embedding Service<br/>BAAI/bge-small-en-v1.5<br/>Port 8001]
+    EmbedService --> Vector[Vector]
+    Vector --> QD[(Qdrant<br/>enterprise-documents)]

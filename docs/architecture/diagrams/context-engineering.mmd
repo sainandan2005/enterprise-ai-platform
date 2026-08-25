@@ -1,0 +1,6 @@
+%% 12. Context engineering: dedupe → citations → limit trim → prompt
+flowchart TD;
+    Chunks[Retrieved chunks] --> |normalize| Dedup["Dedup:<br/>remove near-identical"]
+    Dedup --> Citations["Append citation metadata<br/>[Source 1], [Source 2], ..."]
+    Citations --> Trim["Trim to:<br/>max_context_tokens<br/>max_chunks_in_context"]
+    Trim --> Prompt[Prompt Builder input<br/>(LLM + context + question)]

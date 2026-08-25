@@ -1,0 +1,6 @@
+%% 23B. Docker compose service dependency graph with healthchecks
+flowchart TB;
+    backend -->|depends| postgresql & qdrant & neo4j & embedding
+    frontend -->|depends_on| backend
+    prometheus -->|scrapes| backend
+    grafana -->|reads dashboards| prometheus

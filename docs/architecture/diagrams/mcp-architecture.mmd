@@ -1,0 +1,10 @@
+%% 19. MCP: how MCP servers talk to platform services
+flowchart LR;
+    Client[MCP Client] -->|stdio| MWE[sql server<br/>MCP wrapper]
+    Client -->|stdio| RAGSrv[enterprise-rag server]
+    Client -->|stdio| GraphSrv[graph server]
+    Client -->|stdio| FsSrv[filesystem server]
+    MWE -->|REST| Backend[FastAPI]
+    RAGSrv -->|REST| Backend
+    GraphSrv -->|REST| Backend
+    FsSrv -->|REST| Backend

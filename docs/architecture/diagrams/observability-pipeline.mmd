@@ -1,0 +1,6 @@
+%% 28. observability end-to-end
+flowchart LR;
+    Server[backend] -->|logs| StructuredJSON
+    Server -->|metrics| Metrics[/api/v1/metrics/prom]
+    Prometheus --> Grafana
+    Server -->|traces| OTLPCollector --> Jaeger[/jaeger dashboard]

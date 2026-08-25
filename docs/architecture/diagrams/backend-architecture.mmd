@@ -1,0 +1,36 @@
+%% 2. Backend Architecture (modules)
+flowchart TB;
+    subgraph HTTP["HTTP Layer"]
+        Router[FastAPI Routers<br/>auth • chat • documents • retrieval<br/>sql • graph • evaluation • admin • verify]
+        Resp[Error envelope<br/>+ ApiResponse wrapper]
+    end
+    subgraph Core["service core"]
+        Cfg[config<br/>pydantic-settings]
+        Sec[security<br/>JWT + RBAC]
+        Obses[observability<br/>logs, metrics, tracing]
+    end
+    subgraph Business["Business subsystems"]
+        Agents[agents<br/>LangGraph orchestrator]
+        Retrieval[retrieval<br/>pipeline + strategies]
+        RAG[rag<br/>parsers, chunker, ingestion,<br/>context engineer]
+        Rerank[reranking<br/>cross-encoder client]
+        Embed[embeddings<br/>embedding service client]
+        DB[database<br/>SQLAlchemy models]
+        Graph[graph<br/>Neo4j client]
+        Eval[evaluation<br/>benchmark service]
+    end
+    subgraph Infra["Data stores"]
+        PG[(PostgreSQL)]
+        QD[(Qdrant)]
+        NJ[(Neo4j)]
+    end
+    Router --> Core --> Business
+    Agents -->|"classify & orchestrate"| Retrieval
+    Retrieval -->|"strategy.execute"| RAG
+    Retrieval --> Rerank
+    RAG --> Embed --> QD
+    Retrieval --> QD
+    Agents --> DB --> PG
+    Agents --> Graph --> NJ
+    Agents --> GroqLLM[Groq API]
+    Eval --> Retrieval

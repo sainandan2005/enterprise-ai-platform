@@ -1,0 +1,13 @@
+%% 13. Prompt builder: system prompt + retrieved evidence + question
+flowchart TB;
+    SP[System Prompt<br/>role, rules, hallucination policy]
+    Cchunks[Context chunks<br/>with citations]
+    Tool1[SQL / Graph / Calc results]
+    Q[User question]
+    Builder[Deterministic build_prompt]
+    Final[Final prompt → Groq]
+    SP --> Builder
+    Cchunks --> Builder
+    Tool1 --> Builder
+    Q --> Builder
+    Builder --> Final

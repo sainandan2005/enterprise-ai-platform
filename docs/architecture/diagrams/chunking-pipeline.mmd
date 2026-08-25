@@ -1,0 +1,8 @@
+%% 5. Recursive chunker preserves paragraphs & headings
+flowchart TD;
+    Document[Document text<br/>headings + paragraphs] --> TokenCount[Token counter<br/>configurable size]
+    TokenCount --> Boundary{"Size exceeded?"}
+    Boundary -->|yes| Split[Split at paragraph boundary<br/>respects heading hierarchy]
+    Boundary -->|no| ChunkReady[Chunk with:<br/>document_id • chunk_id • parent_id]
+    Split -->|yes| Recursive[Continue recursively]
+    Recursive --> ChunkReady

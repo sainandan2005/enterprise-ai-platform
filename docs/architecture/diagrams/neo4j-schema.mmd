@@ -1,0 +1,13 @@
+%% 18. Neo4j schema (seeded demo structure)
+graph TD;
+    subgraph Nodes
+        Emp[Employee<br/>sample: Alice Chen, Bob Kumar]
+        Dept[Department<br/>Engineering, Finance, HR]
+        Proj[Project<br/>RAG Platform]
+        Tech[Technology<br/>PostgreSQL, Qdrant, Neo4j]
+    end
+    Emp -->|REPORTS_TO| Emp
+    Emp -->|BELONGS_TO| Dept
+    Emp -->|WORKS_ON| Proj
+    Proj -->|USES| Tech
+    Emp -->|MANAGES| Proj

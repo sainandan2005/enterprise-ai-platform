@@ -1,0 +1,7 @@
+%% 17. GraphRAG workflow
+flowchart LR;
+    Q[Question] --> LLM[Groq text→Cypher]
+    LLM --> Guard[Read-only validation<br/>only MATCH/WHERE/RETURN/LIMIT]
+    Guard -->|ok| Neo4j[(Neo4j<br/>graph traversal)]
+    Guard -->|no| Reject[Reject]
+    Neo4j --> Records[relationship records]

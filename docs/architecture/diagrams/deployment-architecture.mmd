@@ -1,0 +1,8 @@
+%% 23. Deployment: all containers self-healed by health checks
+flowchart LR;
+    PC[Dev workstation] -->|docker compose up|< G[Gives every container a healthcheck]
+    Healthchecks --> Postgres --> Healthy
+    Healthchecks --> Qdrant --> Healthy
+    Healthchecks --> Neo4j --> Healthy
+    Healthchecks --> Backend --> Healthy port dependency
+    Healthchecks --> Frontend --> Healthy
