@@ -29,7 +29,8 @@ services:
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
-      test: ["CMD", "/qdrant/qdrant", "--version"]
+      # Probe the HTTP API for real readiness (--version only proved the binary exists)
+      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -39,7 +40,9 @@ services:
     image: neo4j:5-community
     container_name: eap-neo4j
     environment:
-      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-eapneo4jpassword}
+      # No default password: an unset NEO4J_PASSWORD must fail loudly, not
+      # silently run a known credential (matches the SECRET_KEY posture).
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD in .env}
       NEO4J_server_memory_heap_initial__size: 512m
       NEO4J_server_memory_heap_max__size: 1G
       NEO4J_server_memory_pagecache_size: 256m
