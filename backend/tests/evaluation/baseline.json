@@ -1,0 +1,41 @@
+{
+  "answer_relevancy": 0.7175,
+  "avg_tools_per_query": 0.878,
+  "citation_coverage": 0.7927,
+  "claim_faithfulness": 0.5715,
+  "fr028_unnecessary_tool_rate": 0.122,
+  "groundedness": 0.2195,
+  "mrr": 0.8415,
+  "ndcg_at_8": 0.8445,
+  "per_stratum": {
+    "comparative": {
+      "answer_relevancy": 0.7143,
+      "claim_faithfulness": 0.47,
+      "n": 5,
+      "recall_at_8": 0.0
+    },
+    "multi_hop": {
+      "answer_relevancy": 0.5666,
+      "claim_faithfulness": 0.4688,
+      "n": 8,
+      "recall_at_8": 0.0
+    },
+    "single_fact": {
+      "answer_relevancy": 0.7892,
+      "claim_faithfulness": 0.7424,
+      "n": 22,
+      "recall_at_8": 0.0
+    },
+    "unanswerable": {
+      "answer_relevancy": 0.6583,
+      "claim_faithfulness": 0.1667,
+      "n": 6,
+      "recall_at_8": 0.0
+    }
+  },
+  "potential_hallucination_rate": 0.0,
+  "precision_at_8": 0.1098,
+  "recall_at_8": 0.8537,
+  "refusal_correctness": 0.0,
+  "tool_correctness": 0.6951
+}

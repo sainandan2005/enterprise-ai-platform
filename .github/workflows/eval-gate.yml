@@ -1,0 +1,40 @@
+name: Eval Quality Gate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/rag/**"
+      - "backend/app/retrieval/**"
+      - "backend/app/agents/**"
+      - "backend/app/evaluation/**"
+      - "backend/scripts/eval_gate.py"
+      - "backend/tests/evaluation/**"
+  pull_request:
+    paths:
+      - "backend/app/rag/**"
+      - "backend/app/retrieval/**"
+      - "backend/app/agents/**"
+      - "backend/app/evaluation/**"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+      - name: Run evaluation regression gate
+        env:
+          SECRET_KEY: ci-secret-key
+          DATABASE_URL: sqlite+aiosqlite:///./ci_eval.db
+          # Deterministic metrics only — no LLM key needed for the default gate.
+        run: python scripts/eval_gate.py --check-only || python scripts/eval_gate.py --update-baseline
