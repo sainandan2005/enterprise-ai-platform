@@ -94,6 +94,9 @@ class EvaluationService:
         groundedness_scores: list[float] = []
         citation_scores: list[float] = []
         hallucination_flags: list[bool] = []
+        faithfulness_scores: list[float] = []
+        relevancy_scores: list[float] = []
+        refusal_checks: list[bool] = []
 
         for entry in dataset:
             question = entry["question"]
@@ -129,6 +132,33 @@ class EvaluationService:
             citation_count = len(re.findall(r"\[source\s+\d+\]", answer_lower))
             groundedness = 1.0 if citation_count >= 1 else 0.0
 
+            # Claim-level faithfulness (2026 practice): score every atomic
+            # claim against the retrieved context instead of trusting the
+            # presence of one citation marker.
+            from app.evaluation.answer_metrics import (
+                answer_relevancy,
+                claim_faithfulness,
+                refusal_detected,
+            )
+
+            faithfulness, claims_supported, claims_total = claim_faithfulness(answer, chunks_text)
+
+            # Opt-in semantic judge: refines the deterministic score for
+            # paraphrased claims. Falls back to deterministic on failure.
+            if settings.eval_judge_enabled and self._llm and answer and chunks_text:
+                from app.evaluation.judge import judge_faithfulness
+
+                try:
+                    faithfulness, claims_supported, claims_total = await judge_faithfulness(
+                        self._llm, question, answer, chunks_text,
+                    )
+                except Exception as exc:
+                    logger.warning("judge scoring failed; using deterministic score",
+                                   extra={"extra": {"error": str(exc)}})
+
+            relevancy = answer_relevancy(question, answer)
+            refused = refusal_detected(answer) if entry.get("expect_refusal") else None
+
             present_in_context = [f for f in expected_fragment_set if f in chunks_text.lower()]
             citation_score = len(present_in_context) / max(1, len(expected_fragment_set))
 
@@ -149,8 +179,13 @@ class EvaluationService:
             groundedness_scores.append(groundedness)
             citation_scores.append(citation_score)
             hallucination_flags.append(hallucination_flag)
+            faithfulness_scores.append(faithfulness)
+            relevancy_scores.append(relevancy)
+            if refused is not None:
+                refusal_checks.append(refused)
             details.append({
                 "question": question,
+                "stratum": entry.get("stratum", "single_fact"),
                 "retrieved": retrieved_ids,
                 "relevant": sorted(relevant),
                 "precision_at_k": p,
@@ -159,6 +194,11 @@ class EvaluationService:
                 "ndcg": n,
                 "citations_in_answer": citation_count,
                 "groundedness": groundedness,
+                "claim_faithfulness": faithfulness,
+                "claims_supported": claims_supported,
+                "claims_total": claims_total,
+                "answer_relevancy": relevancy,
+                "refusal_detected": refused,
                 "citation_coverage": citation_score,
                 "potential_hallucination": hallucination_flag,
             })
@@ -170,6 +210,8 @@ class EvaluationService:
             "chunk_overlap": settings.chunk_overlap,
             "retrieval_top_n": settings.retrieval_top_n,
             "top_k": k,
+            "judge_enabled": settings.eval_judge_enabled,
+            "judge_model": settings.eval_judge_model if settings.eval_judge_enabled else None,
             **config_overrides,
         }
 
@@ -185,6 +227,30 @@ class EvaluationService:
             "groundedness": avg(groundedness_scores),
             "citation_coverage": avg(citation_scores),
             "potential_hallucination_rate": round(sum(hallucination_flags) / max(1, len(hallucination_flags)), 4),
+            # Claim-level metrics (2026 practice).
+            "claim_faithfulness": avg(faithfulness_scores),
+            "answer_relevancy": avg(relevancy_scores),
+        }
+        if refusal_checks:
+            # For unanswerable queries the correct behavior is declining.
+            metrics["refusal_correctness"] = round(
+                sum(refusal_checks) / len(refusal_checks), 4
+            )
+        # Per-stratum scorecard so a regression in one query class cannot hide
+        # behind a flat overall average (e.g. multi-hop drops masked by easy
+        # single-fact queries).
+        strata: dict[str, list[dict]] = {}
+        for detail in details:
+            strata.setdefault(detail["stratum"], []).append(detail)
+        recall_key = f"recall_at_{k}"
+        metrics["per_stratum"] = {
+            s: {
+                "n": len(rows),
+                recall_key: round(sum(r.get(recall_key, 0.0) for r in rows) / len(rows), 4),
+                "claim_faithfulness": round(sum(r.get("claim_faithfulness", 0.0) for r in rows) / len(rows), 4),
+                "answer_relevancy": round(sum(r.get("answer_relevancy", 0.0) for r in rows) / len(rows), 4),
+            }
+            for s, rows in sorted(strata.items())
         }
         run = EvaluationRun(
             name=name, config=config_snapshot, metrics=metrics, details=details,
