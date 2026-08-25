@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import DotGrid from "@/components/DotGrid";
 
 /**
  * /login — ex-auth-form-card: canvas-soft card with form-input primitives,
@@ -102,8 +103,18 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      {/* Mesh gradient — hero-scale atmospheric backdrop only. */}
-      <div aria-hidden className="mesh-gradient absolute inset-x-0 top-0 -z-10 h-[480px]" />
+      {/* Interactive dot grid backdrop — pointer-reactive, click for shockwave. */}
+      <div aria-hidden className="absolute inset-0 -z-10">
+        <DotGrid
+          dotSize={5}
+          gap={24}
+          baseColor="#94a3b8"
+          activeColor="#0f172a"
+          proximity={130}
+          shockRadius={280}
+          shockStrength={4}
+        />
+      </div>
       <Suspense fallback={null}>
         <LoginForm />
       </Suspense>
