@@ -1,37 +1,39 @@
-# ── Secrets & env ──
-.env
-.env.local
-.env*.local
-backend/.env
-frontend/.env.local
-
-# ── Python ──
+# --- Python ---
 __pycache__/
 *.py[cod]
-.venv/
-venv/
+*.egg-info/
 .pytest_cache/
 .coverage
 htmlcov/
-*.egg-info/
+.venv/
+venv/
 
-# ── Node / Next.js ──
+# --- Node / Next.js ---
 node_modules/
 .next/
 out/
 npm-debug.log*
 
-# ── Backups / scratch ──
-*.bak
-*.tmp
+# --- Environment / secrets ---
+.env
+.env.local
+.env.*.local
+backend/.env
 
-# ── Data & artifacts ──
-backend/data/
-uploads/
-*.sqlite3
-
-# ── IDE / OS ──
+# --- Editor / OS ---
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Docker local data (if bind-mounted) ---
+docker/data/
+
+# --- Session backups ---
+*.bak
+
+# --- Misc build artifacts ---
+*.log
+dist/
+build/
+backend/data/uploads/
