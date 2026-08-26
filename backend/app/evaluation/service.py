@@ -243,10 +243,12 @@ class EvaluationService:
         for detail in details:
             strata.setdefault(detail["stratum"], []).append(detail)
         recall_key = f"recall_at_{k}"
+        # detail rows store the metric as "recall_at_k" (no number suffix)
+        detail_recall_key = "recall_at_k"
         metrics["per_stratum"] = {
             s: {
                 "n": len(rows),
-                recall_key: round(sum(r.get(recall_key, 0.0) for r in rows) / len(rows), 4),
+                recall_key: round(sum(r.get(detail_recall_key, 0.0) for r in rows) / len(rows), 4),
                 "claim_faithfulness": round(sum(r.get("claim_faithfulness", 0.0) for r in rows) / len(rows), 4),
                 "answer_relevancy": round(sum(r.get("answer_relevancy", 0.0) for r in rows) / len(rows), 4),
             }
