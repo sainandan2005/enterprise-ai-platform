@@ -18,8 +18,6 @@ import {
   resetPassword,
   ApiError,
 } from "@/lib/api-client";
-import { Modal } from "@/components/ui/Modal";
-import { Input } from "@/components/ui/Input";
 import type {
   CollectionInfo,
   ComponentHealth,
@@ -28,6 +26,10 @@ import type {
   User,
 } from "@/lib/types";
 import { formatDateTime, formatNumber, formatRelativeTime, formatUptime } from "@/lib/format";
+import { CreateUserModal, EMPTY_USER_FORM } from "@/components/admin/CreateUserModal";
+import { EditUserModal } from "@/components/admin/EditUserModal";
+import { ResetPasswordModal } from "@/components/admin/ResetPasswordModal";
+import type { EditFormState, UserFormState } from "@/components/admin/user-forms";
 
 /**
  * /(app)/admin — administration dashboard.
@@ -37,6 +39,8 @@ import { formatDateTime, formatNumber, formatRelativeTime, formatUptime } from "
  *   2. Collections — Qdrant collections with vector/point counts.
  *   3. Users — registered user list.
  *   4. Logs — structured log viewer with level filtering.
+ *
+ * User modals (create/edit/reset-password) live in @/components/admin/*.
  */
 
 const LOG_LEVELS = ["all", "debug", "info", "warning", "error", "critical"];
@@ -66,8 +70,9 @@ export default function AdminPage() {
   const [editUser, setEditUser] = useState<User | null>(null);
   const [resetPwdUser, setResetPwdUser] = useState<User | null>(null);
   
-  const [userForm, setUserForm] = useState({ email: "", password: "", full_name: "", role: "Employee", department: "Engineering", country: "US" });
-  const [editForm, setEditForm] = useState({ role: "", department: "", country: "", is_active: true });
+  const [userForm, setUserForm] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [editForm, setEditForm] = useState<EditFormState>({ role: "", department: "", country: "", is_active: true });
+
   const [pwdForm, setPwdForm] = useState({ new_password: "" });
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -206,7 +211,7 @@ export default function AdminPage() {
     try {
       await createUser(userForm);
       setShowCreateUser(false);
-      setUserForm({ email: "", password: "", full_name: "", role: "Employee", department: "Engineering", country: "US" });
+      setUserForm(EMPTY_USER_FORM);
       loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create user");
@@ -401,7 +406,7 @@ export default function AdminPage() {
                     <td className="font-medium">{user.email}</td>
                     <td>{user.full_name ?? "—"}</td>
                     <td>
-                      <Badge tone={user.role === "admin" ? "violet" : "default"}>
+                      <Badge tone={user.role === "Administrator" ? "violet" : "default"}>
                         {user.role ?? "user"}
                       </Badge>
                     </td>
@@ -503,61 +508,31 @@ export default function AdminPage() {
         </>
       )}
 
-      {/* Create User Modal */}
-      <Modal open={showCreateUser} onClose={() => setShowCreateUser(false)} title="Create User">
-        <div className="flex flex-col gap-4 py-2">
-          <Input label="Email" value={userForm.email} onChange={(e) => setUserForm({...userForm, email: e.target.value})} />
-          <Input label="Password" type="password" value={userForm.password} onChange={(e) => setUserForm({...userForm, password: e.target.value})} />
-          <Input label="Full Name" value={userForm.full_name} onChange={(e) => setUserForm({...userForm, full_name: e.target.value})} />
-          <Select label="Role" value={userForm.role} onChange={(e) => setUserForm({...userForm, role: e.target.value})}>
-            <option value="Employee">Employee</option>
-            <option value="Administrator">Administrator</option>
-            <option value="Engineering">Engineering</option>
-            <option value="HR">HR</option>
-            <option value="Finance">Finance</option>
-          </Select>
-          <Input label="Department" value={userForm.department} onChange={(e) => setUserForm({...userForm, department: e.target.value})} />
-          <Input label="Country" value={userForm.country} onChange={(e) => setUserForm({...userForm, country: e.target.value})} />
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setShowCreateUser(false)}>Cancel</Button>
-            <Button variant="primary" loading={actionLoading} onClick={handleCreateUser}>Create</Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Edit User Modal */}
-      <Modal open={!!editUser} onClose={() => setEditUser(null)} title="Edit User">
-        <div className="flex flex-col gap-4 py-2">
-          <Select label="Role" value={editForm.role} onChange={(e) => setEditForm({...editForm, role: e.target.value})}>
-            <option value="Employee">Employee</option>
-            <option value="Administrator">Administrator</option>
-            <option value="Engineering">Engineering</option>
-            <option value="HR">HR</option>
-            <option value="Finance">Finance</option>
-          </Select>
-          <Input label="Department" value={editForm.department} onChange={(e) => setEditForm({...editForm, department: e.target.value})} />
-          <Input label="Country" value={editForm.country} onChange={(e) => setEditForm({...editForm, country: e.target.value})} />
-          <Select label="Status" value={editForm.is_active ? "true" : "false"} onChange={(e) => setEditForm({...editForm, is_active: e.target.value === "true"})}>
-            <option value="true">Active</option>
-            <option value="false">Inactive</option>
-          </Select>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setEditUser(null)}>Cancel</Button>
-            <Button variant="primary" loading={actionLoading} onClick={handleEditUser}>Save</Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Reset Password Modal */}
-      <Modal open={!!resetPwdUser} onClose={() => setResetPwdUser(null)} title="Reset Password">
-        <div className="flex flex-col gap-4 py-2">
-          <Input label="New Password" type="password" value={pwdForm.new_password} onChange={(e) => setPwdForm({new_password: e.target.value})} />
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setResetPwdUser(null)}>Cancel</Button>
-            <Button variant="danger" loading={actionLoading} onClick={handleResetPassword}>Reset</Button>
-          </div>
-        </div>
-      </Modal>
+      {/* User modals — extracted to @/components/admin/* */}
+      <CreateUserModal
+        open={showCreateUser}
+        form={userForm}
+        loading={actionLoading}
+        onChange={setUserForm}
+        onClose={() => setShowCreateUser(false)}
+        onSubmit={handleCreateUser}
+      />
+      <EditUserModal
+        user={editUser}
+        form={editForm}
+        loading={actionLoading}
+        onChange={setEditForm}
+        onClose={() => setEditUser(null)}
+        onSubmit={handleEditUser}
+      />
+      <ResetPasswordModal
+        user={resetPwdUser}
+        newPassword={pwdForm.new_password}
+        loading={actionLoading}
+        onChange={(new_password) => setPwdForm({ new_password })}
+        onClose={() => setResetPwdUser(null)}
+        onSubmit={handleResetPassword}
+      />
 
     </div>
   );
