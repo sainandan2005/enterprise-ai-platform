@@ -42,8 +42,12 @@ function normalizeMetrics(
         .map((m) => [m.name, Number(m.value)]),
     );
   }
+  // Skip nested objects (e.g. per_stratum scorecard) — only flat numbers are
+  // renderable in the comparison table.
   return Object.fromEntries(
-    Object.entries(metrics).map(([key, value]) => [key, Number(value)]),
+    Object.entries(metrics)
+      .filter(([, value]) => typeof value === "number" && Number.isFinite(value as number))
+      .map(([key, value]) => [key, Number(value)]),
   );
 }
 

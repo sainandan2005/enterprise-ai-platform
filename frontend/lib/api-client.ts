@@ -38,6 +38,8 @@ interface RequestOptions {
   headers?: Record<string, string>;
   /** Skip automatic Authorization injection (e.g. login). */
   unauthenticated?: boolean;
+  /** Internal: the request already went through one refresh replay. */
+  _replayed?: boolean;
 }
 
 /**
@@ -77,6 +79,18 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     .get("content-type")
     ?.includes("application/json");
   const payload = isJson ? await response.json().catch(() => null) : null;
+
+  // Access token expired (60 min): try one silent refresh, then replay the
+  // original request once. Prevents random 401s mid-session.
+  if (response.status === 401 && !unauthenticated && !options._replayed) {
+    const refreshed = await fetch("/api/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => null);
+    if (refreshed?.ok) {
+      return request<T>(path, { ...options, _replayed: true });
+    }
+  }
 
   if (!response.ok) {
     const errBody = (payload as ApiEnvelope<never> | null)?.error;

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SERVER_API_V1, AUTH_TOKEN_COOKIE } from "@/lib/config";
+import { SERVER_API_V1, AUTH_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/config";
 import type { ApiEnvelope, LoginResponse } from "@/lib/types";
 
 /**
@@ -71,6 +71,18 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge,
   });
+
+  // Persist the refresh token (7d) so /api/auth/refresh can mint new access
+  // tokens when the 60-minute access token expires.
+  if (payload.data.refresh_token) {
+    response.cookies.set(REFRESH_TOKEN_COOKIE, payload.data.refresh_token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+  }
 
   return response;
 }

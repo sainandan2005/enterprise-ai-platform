@@ -28,5 +28,8 @@ export const SERVER_API_V1 = `${SERVER_API_BASE_URL}/api/v1`;
 /** Cookie carrying the JWT access token (set by Next.js route handlers). */
 export const AUTH_TOKEN_COOKIE = "eai_access_token";
 
+/** Cookie carrying the long-lived refresh token (httpOnly, set at login). */
+export const REFRESH_TOKEN_COOKIE = "eai_refresh_token";
+
 /** Routes that never require authentication. */
 export const PUBLIC_PATHS = ["/login"];
