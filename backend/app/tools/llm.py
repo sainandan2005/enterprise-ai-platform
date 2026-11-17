@@ -1,4 +1,5 @@
 """Groq LLM client (LLM provider is replaceable — SAD section 2/Loose Coupling)."""
+import asyncio
 import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
@@ -13,6 +14,50 @@ from app.utils.errors import LLMError
 logger = get_logger()
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+RATE_LIMIT_STATUS = 429
+MAX_RATE_LIMIT_RETRIES = 4
+DEFAULT_RATE_LIMIT_DELAY = 10.0
+MAX_RATE_LIMIT_DELAY = 60.0
+
+
+def _seconds(header: str | None) -> float | None:
+    """Parse Groq's duration headers (`8.257s`, `1m30s`, `1h2m3.5s`)."""
+    if not header:
+        return None
+    header = header.strip()
+    total = 0.0
+    number = ""
+    for char in header:
+        if char.isdigit() or char == ".":
+            number += char
+            continue
+        if not number:
+            return None
+        value = float(number)
+        number = ""
+        if char == "h":
+            total += value * 3600
+        elif char == "m":
+            total += value * 60
+        elif char == "s":
+            total += value
+        else:
+            return None
+    if number:
+        total += float(number)
+    return total
+
+
+def rate_limit_delay(response: httpx.Response, attempt: int) -> float:
+    """How long to wait before retrying a 429: the provider's own advice if given."""
+    delay = _seconds(response.headers.get("retry-after"))
+    if delay is None:
+        delay = _seconds(response.headers.get("x-ratelimit-reset-tokens"))
+    if delay is None:
+        delay = DEFAULT_RATE_LIMIT_DELAY * (attempt + 1)
+    # A token window that is about to refill still needs a beat before the retry.
+    return min(max(delay, 0.5) + 0.5, MAX_RATE_LIMIT_DELAY)
 
 
 class LLMProvider(ABC):
@@ -37,6 +82,25 @@ class GroqLLM(LLMProvider):
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
 
+    async def _post_with_retry(self, client: httpx.AsyncClient, payload: dict) -> httpx.Response:
+        """Groq's free tier meters tokens per minute; a benchmark bursts past it.
+
+        Retry a 429 after the window it names (or a fixed backoff) instead of
+        turning the throttled call into a failed generation.
+        """
+        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+            response = await client.post(GROQ_CHAT_URL, headers=self._headers(), json=payload, timeout=60.0)
+            if response.status_code != RATE_LIMIT_STATUS or attempt == MAX_RATE_LIMIT_RETRIES:
+                response.raise_for_status()
+                return response
+            delay = rate_limit_delay(response, attempt)
+            logger.warning(
+                "llm rate limited; retrying",
+                extra={"attempt": attempt + 1, "delay_s": round(delay, 2)},
+            )
+            await asyncio.sleep(delay)
+        raise AssertionError("unreachable")
+
     async def complete(self, system: str, user: str, temperature: float = 0.2) -> str:
         start = time.perf_counter()
         payload = {
@@ -49,11 +113,10 @@ class GroqLLM(LLMProvider):
         }
         try:
             if self._client:
-                response = await self._client.post(GROQ_CHAT_URL, headers=self._headers(), json=payload, timeout=60.0)
+                response = await self._post_with_retry(self._client, payload)
             else:
                 async with httpx.AsyncClient(timeout=60.0) as client:
-                    response = await client.post(GROQ_CHAT_URL, headers=self._headers(), json=payload)
-            response.raise_for_status()
+                    response = await self._post_with_retry(client, payload)
         except httpx.HTTPError as exc:
             raise LLMError(f"Groq API error: {exc}") from exc
 

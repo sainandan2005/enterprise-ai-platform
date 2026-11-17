@@ -145,7 +145,9 @@ class EvaluationService:
                 try:
                     answer = await self._llm.complete(system, user_prompt, temperature=0.0)
                 except Exception as exc:  # noqa: BLE001 - recorded, not hidden
-                    answer_error = type(exc).__name__
+                    # Keep the provider's reason: a bare type name cannot tell a
+                    # throttled call from a rejected payload.
+                    answer_error = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning(
                         "answer generation failed",
                         extra={"extra": {"question_id": entry.get("id"),

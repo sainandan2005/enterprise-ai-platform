@@ -1,0 +1,86 @@
+"""Unit tests for the Groq client's rate-limit handling (no network)."""
+import asyncio
+
+import httpx
+import pytest
+
+from app.tools import llm as llm_module
+from app.tools.llm import GroqLLM, rate_limit_delay
+from app.utils.errors import LLMError
+
+_OK_BODY = {
+    "choices": [{"message": {"content": "answer"}}],
+    "usage": {"prompt_tokens": 10, "completion_tokens": 2},
+}
+
+
+def _client(responses: list[httpx.Response]) -> httpx.AsyncClient:
+    queue = list(responses)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return queue.pop(0)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def _run(llm: GroqLLM) -> str:
+    return asyncio.run(llm.complete("system", "user"))
+
+
+@pytest.fixture
+def sleeps(monkeypatch) -> list[float]:
+    recorded: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        recorded.append(delay)
+
+    monkeypatch.setattr(llm_module.asyncio, "sleep", fake_sleep)
+    return recorded
+
+
+def test_retries_after_rate_limit_and_returns_the_answer(sleeps):
+    llm = GroqLLM(
+        api_key="k",
+        model="m",
+        client=_client([httpx.Response(429, headers={"retry-after": "2"}), httpx.Response(200, json=_OK_BODY)]),
+    )
+    assert _run(llm) == "answer"
+    assert sleeps == [2.5]
+
+
+def test_uses_token_window_reset_header_when_no_retry_after(sleeps):
+    llm = GroqLLM(
+        api_key="k",
+        model="m",
+        client=_client(
+            [httpx.Response(429, headers={"x-ratelimit-reset-tokens": "8.257s"}), httpx.Response(200, json=_OK_BODY)]
+        ),
+    )
+    assert _run(llm) == "answer"
+    assert sleeps == [pytest.approx(8.757)]
+
+
+def test_gives_up_after_the_retry_budget(sleeps):
+    llm = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(429) for _ in range(5)]))
+    with pytest.raises(LLMError, match="429"):
+        _run(llm)
+    assert len(sleeps) == llm_module.MAX_RATE_LIMIT_RETRIES
+
+
+def test_other_errors_are_not_retried(sleeps):
+    llm = GroqLLM(
+        api_key="k",
+        model="m",
+        client=_client([httpx.Response(500, text="boom"), httpx.Response(200, json=_OK_BODY)]),
+    )
+    with pytest.raises(LLMError, match="500"):
+        _run(llm)
+    assert sleeps == []
+
+
+def test_default_backoff_grows_and_is_capped():
+    bare = httpx.Response(429)
+    assert rate_limit_delay(bare, 0) == pytest.approx(10.5)
+    assert rate_limit_delay(bare, 3) == pytest.approx(40.5)
+    assert rate_limit_delay(bare, 10) == llm_module.MAX_RATE_LIMIT_DELAY
+    assert rate_limit_delay(httpx.Response(429, headers={"retry-after": "0"}), 0) == pytest.approx(1.0)
