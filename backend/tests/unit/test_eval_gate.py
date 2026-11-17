@@ -73,6 +73,33 @@ def test_populations_must_be_non_empty():
     assert len(failures) == 2
 
 
+def test_failed_generations_invalidate_the_run():
+    metrics = {
+        "answerable_questions": 49,
+        "unanswerable_questions": 8,
+        "retrieval_questions": 49,
+        "answer_generation_failures": 0,
+    }
+    assert check_populations(metrics) == []
+
+    failures = check_populations({**metrics, "answer_generation_failures": 55})
+    assert any("answer_generation_failures" in failure for failure in failures)
+
+
+def test_recorded_run_with_failed_generations_fails_the_gate(tmp_path):
+    document = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    document["metrics"]["answer_generation_failures"] = 55
+    recorded = tmp_path / "broken_generation.json"
+    recorded.write_text(json.dumps(document), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(GATE_SCRIPT), "--metrics-file", str(recorded)],
+        cwd=BACKEND_ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert "answer_generation_failures" in result.stdout
+
+
 def test_compatibility_rejects_new_dataset_or_stack():
     config = {"dataset_hash": "abc", "config_fingerprint": "fp1"}
     baseline = {"dataset_hash": "abc", "config_fingerprint": "fp1"}

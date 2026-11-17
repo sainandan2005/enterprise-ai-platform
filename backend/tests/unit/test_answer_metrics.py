@@ -76,6 +76,15 @@ def test_refusal_detection_recognises_real_model_phrasing():
         "membership reimbursement program. Therefore, based on the available "
         "sources, I cannot confirm whether the company offers such a benefit."
     )
+    # Plural subject and a verb outside the original list (clean-corpus run).
+    assert refusal_detected(
+        "The provided documents do not contain information about the schedule "
+        "of the next all-hands meeting."
+    )
+    assert refusal_detected(
+        "The provided evidence does not specify which payroll provider the "
+        "company uses."
+    )
     assert refusal_detected("That detail is not documented in the handbook.")
     assert refusal_detected("No record of an equity vesting schedule was found.")
     assert refusal_detected("I am unable to determine the carbon offset target.")

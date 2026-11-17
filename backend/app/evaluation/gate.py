@@ -98,6 +98,17 @@ def check_populations(metrics: dict) -> list[str]:
         value = metrics.get(key)
         if not isinstance(value, int) or value <= 0:
             failures.append(f"  {key}: expected a positive count, got {value!r}")
+
+    # A failed generation leaves an empty answer, which scores as a refusal and
+    # drags every answer metric with it. A run like that must never be compared,
+    # and must never become the baseline: it happened on 2026-11-17 and wrote a
+    # baseline with 55/57 empty answers.
+    failed = metrics.get("answer_generation_failures")
+    if isinstance(failed, int) and failed > 0:
+        failures.append(
+            f"  answer_generation_failures: {failed} answers failed to generate; "
+            "answer, abstention and refusal metrics are not comparable"
+        )
     return failures
 
 

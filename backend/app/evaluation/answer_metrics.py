@@ -27,10 +27,13 @@ _CLAIM_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 # phrases missed paraphrases such as "The provided evidence does not contain any
 # information about ...", which scored every correct refusal as an answer.
 _REFUSAL_PATTERNS = (
-    r"does(?:n't| not) (?:contain|include|mention|provide|have|cover)",
+    # "documents do not contain", "evidence does not specify" — the singular-only
+    # form missed plural subjects and verbs outside the first list.
+    r"do(?:es)?(?:n't| not) (?:contain|include|mention|provide|have|cover|specify"
+    r"|list|state|give)",
     r"no (?:information|mention|record|data|details|such)",
     r"not (?:available|found|specified|covered|mentioned|documented|provided"
-    r"|included)",
+    r"|included|stated|listed)",
     r"(?:cannot|couldn't|could not|unable to) (?:find|confirm|determine"
     r"|provide|locate)",
     r"is(?:n't| not) (?:documented|mentioned|specified|covered)",
