@@ -18,7 +18,7 @@ import type {
   EvaluationMetric,
   EvaluationRun,
 } from "@/lib/types";
-import { formatDateTime, formatPercent, formatRelativeTime } from "@/lib/format";
+import { formatDateTime, formatNumber, formatPercent, formatRelativeTime } from "@/lib/format";
 
 /**
  * /(app)/evaluation — benchmark and evaluation dashboard.
@@ -29,7 +29,25 @@ import { formatDateTime, formatPercent, formatRelativeTime } from "@/lib/format"
  */
 
 const SUITES = ["retrieval-quality", "rag-benchmark", "latency", "custom"];
-const STRATEGIES = ["semantic", "hybrid", "keyword", "graph"];
+const STRATEGIES = ["hybrid", "vector"];
+
+export function formatMetricValue(name: string, value: number): string {
+  if (
+    name.endsWith("_questions") ||
+    name.endsWith("_failures") ||
+    name.endsWith("_count") ||
+    name === "dataset_version" ||
+    name === "n" ||
+    name === "relevant_chunks" ||
+    name === "retrieved_chunks"
+  ) {
+    return formatNumber(value);
+  }
+  if (name === "avg_tools_per_query" || name === "chunk_ndcg_at_8" || name.endsWith("_ms")) {
+    return value.toFixed(2);
+  }
+  return formatPercent(value);
+}
 
 function normalizeMetrics(
   metrics: EvaluationRun["metrics"],
@@ -58,7 +76,7 @@ export default function EvaluationPage() {
 
   const [runModalOpen, setRunModalOpen] = useState(false);
   const [suite, setSuite] = useState(SUITES[0]);
-  const [selectedStrategies, setSelectedStrategies] = useState<string[]>([STRATEGIES[1]]);
+  const [selectedStrategies, setSelectedStrategies] = useState<string[]>([STRATEGIES[0]]);
   const [customSuite, setCustomSuite] = useState("");
   const [description, setDescription] = useState("");
   const [running, setRunning] = useState(false);
@@ -114,11 +132,14 @@ export default function EvaluationPage() {
     setRunError(null);
     setRunning(true);
     try {
-      await runEvaluation({
-        suite: suite === "custom" ? customSuite.trim() || "custom" : suite,
-        strategies: selectedStrategies.length ? selectedStrategies : undefined,
-        description: description.trim() || undefined,
-      });
+      const strats = selectedStrategies.length ? selectedStrategies : [STRATEGIES[0]];
+      for (const strat of strats) {
+        await runEvaluation({
+          suite: suite === "custom" ? customSuite.trim() || "custom" : suite,
+          strategies: [strat],
+          description: description.trim() || undefined,
+        });
+      }
       setRunModalOpen(false);
       setDescription("");
       await load();
@@ -186,7 +207,11 @@ export default function EvaluationPage() {
                   <td className="font-medium">{metricName}</td>
                   {comparedRuns.map((run) => {
                     const value = normalizeMetrics(run.metrics)[metricName];
-                    return <td key={run.id}>{value !== undefined ? formatPercent(value) : "—"}</td>;
+                    return (
+                      <td key={run.id}>
+                        {value !== undefined ? formatMetricValue(metricName, value) : "—"}
+                      </td>
+                    );
                   })}
                 </tr>
               ))}
@@ -257,7 +282,7 @@ export default function EvaluationPage() {
                       <td>
                         {top.length === 0
                           ? "—"
-                          : top.map(([name, value]) => `${name} ${formatPercent(value)}`).join(" · ")}
+                          : top.map(([name, value]) => `${name} ${formatMetricValue(name, value)}`).join(" · ")}
                       </td>
                       <td>{formatRelativeTime(run.created_at)}</td>
                       <td>{formatDateTime(run.completed_at)}</td>

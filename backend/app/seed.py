@@ -134,6 +134,111 @@ and document their public API in OpenAPI. Secrets come from the vault, never cod
 """,
     },
     {
+        "id": "seed-security-policy",
+        "title": "Security Policy",
+        "allowed_roles": ALL_ROLES,
+        "security_level": "Internal",
+        "department": "Engineering",
+        "source": "security-policy.md",
+        "body": """# Security Policy
+
+## Incident Response
+
+Security incidents must be reported to the security team within 1 hour of
+discovery. Severity-1 incidents page the on-call security engineer immediately.
+Post-incident reviews are due within 5 business days.
+
+## Access Reviews
+
+Access reviews run quarterly. Managers must recertify every direct report's
+access within 10 business days. Privileged access requires re-approval every
+6 months.
+
+## Data Classification
+
+Data is classified as Public, Internal, Confidential, or Restricted. Restricted
+data may only be stored in approved regions and must be encrypted at rest.
+""",
+    },
+    {
+        "id": "seed-travel-policy",
+        "title": "Travel Policy",
+        "allowed_roles": ALL_ROLES,
+        "security_level": "Internal",
+        "department": "Finance",
+        "source": "travel-policy.md",
+        "body": """# Travel Policy
+
+## Booking
+
+Domestic travel should be booked at least 14 days in advance. International
+travel requires 30 days advance booking and Director approval. Rail is preferred
+for trips under 4 hours.
+
+## Per Diem
+
+The per diem is $80 per day in the US and $110 per day internationally. Receipts
+are required for all expenses above $25.
+
+## Loyalty Programs
+
+Personal loyalty points may be kept. Upgrades paid with personal funds are not
+reimbursed.
+""",
+    },
+    {
+        "id": "seed-support-playbook",
+        "title": "Support Playbook",
+        "allowed_roles": ALL_ROLES,
+        "security_level": "Internal",
+        "department": "Engineering",
+        "source": "support-playbook.md",
+        "body": """# Support Playbook
+
+## Severity Levels
+
+P1 incidents require a first response within 15 minutes and updates every 30
+minutes. P2 incidents require a first response within 2 hours. P3 requests are
+handled within 2 business days.
+
+## Escalation
+
+If a P1 is not resolved within 4 hours, escalate to the engineering manager and
+the incident commander. Customer-facing outages also require a status page post
+within 1 hour.
+
+## On-call
+
+On-call rotations run weekly and hand off on Monday at 10:00. Pager fatigue
+guidelines cap pages at 2 per on-call shift.
+""",
+    },
+    {
+        "id": "seed-data-retention",
+        "title": "Data Retention Policy",
+        "allowed_roles": ["Administrator", "Finance", "Engineering"],
+        "security_level": "Confidential",
+        "department": "Engineering",
+        "source": "data-retention-policy.md",
+        "body": """# Data Retention Policy
+
+## Retention Periods
+
+Application logs are retained for 90 days. Audit logs are retained for 7 years.
+Customer records are deleted 30 days after contract termination.
+
+## Deletion Requests
+
+Deletion requests must be completed within 30 days. Backups are purged on a
+35-day rotation, so deleted data leaves backups within 65 days.
+
+## Legal Holds
+
+Legal holds suspend all deletion for affected records until the hold is lifted
+by the legal team.
+""",
+    },
+    {
         "id": "seed-it-runbook",
         "title": "IT Runbook",
         "allowed_roles": ALL_ROLES,

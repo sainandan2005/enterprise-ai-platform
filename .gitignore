@@ -32,6 +32,9 @@ docker/data/
 # --- Session backups ---
 *.bak
 
+# --- Private working notes (local only, never committed) ---
+WORKING_NOTES.md
+
 # --- Misc build artifacts ---
 *.log
 dist/

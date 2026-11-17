@@ -23,6 +23,20 @@ _STOPWORDS = {
 _WORD_RE = re.compile(r"[a-z0-9%$.]+")
 _CLAIM_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
+# Refusal language the generator actually produces. The original tuple of exact
+# phrases missed paraphrases such as "The provided evidence does not contain any
+# information about ...", which scored every correct refusal as an answer.
+_REFUSAL_PATTERNS = (
+    r"does(?:n't| not) (?:contain|include|mention|provide|have|cover)",
+    r"no (?:information|mention|record|data|details|such)",
+    r"not (?:available|found|specified|covered|mentioned|documented|provided"
+    r"|included)",
+    r"(?:cannot|couldn't|could not|unable to) (?:find|confirm|determine"
+    r"|provide|locate)",
+    r"is(?:n't| not) (?:documented|mentioned|specified|covered)",
+)
+_REFUSAL_RE = tuple(re.compile(pattern, re.IGNORECASE) for pattern in _REFUSAL_PATTERNS)
+
 
 def split_claims(answer: str) -> list[str]:
     """Decompose an answer into atomic claims (sentences / bullet items)."""
@@ -83,20 +97,20 @@ def answer_relevancy(question: str, answer: str) -> float:
     return round(len(overlap) / len(q_words), 4)
 
 
-def refusal_detected(answer: str) -> bool:
+def refusal_detected(answer: str, facts_covered: int = 0) -> bool:
     """Heuristic: did the model decline rather than fabricate?
 
     Used for unanswerable stratum entries where the correct behavior is to
     say the information is not available instead of inventing an answer.
+
+    ``facts_covered`` suppresses the verdict for answers that already satisfy a
+    required fact. Comparative answers routinely answer one half and decline the
+    other ("...the cap requires VP approval 【Source 1】. The documentation does
+    not include the missed-release procedure."), which is a partial answer, not
+    a refusal.
     """
     if not answer.strip():
         return True  # empty answer counts as declining
-    lowered = answer.lower()
-    refusal_patterns = (
-        "not available", "no information", "not found", "cannot find",
-        "couldn't find", "could not find", "don't have", "do not have",
-        "not specified", "not covered", "no record", "unable to",
-        "doesn't mention", "does not mention", "not mentioned",
-        "isn't documented", "not documented", "no data",
-    )
-    return any(p in lowered for p in refusal_patterns)
+    if facts_covered > 0:
+        return False
+    return any(pattern.search(answer) for pattern in _REFUSAL_RE)

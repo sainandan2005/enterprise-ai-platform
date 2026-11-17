@@ -18,6 +18,7 @@ import asyncio
 from dataclasses import dataclass, field
 
 from app.agents import OrchestrationAgent
+from app.evaluation.metrics import trajectory_scores
 from app.models.schemas import UserProfile
 
 EVAL_USER = UserProfile(
@@ -44,18 +45,24 @@ class TrajectoryResult:
     tool_correctness: float          # fraction of expected tools present in plan
     unnecessary_tools: int           # FR-028 violation count
     missing_tools: int
+    tool_precision: float = 0.0
+    tool_f1: float = 0.0
 
 
 @dataclass
 class TrajectoryReport:
     results: list[TrajectoryResult] = field(default_factory=list)
     tool_correctness_avg: float = 0.0
+    tool_precision_avg: float = 0.0
+    tool_f1_avg: float = 0.0
     avg_tools_per_query: float = 0.0
     fr028_violation_rate: float = 0.0   # share of queries with any unnecessary tool
 
     def to_dict(self) -> dict:
         return {
             "tool_correctness": self.tool_correctness_avg,
+            "tool_precision": self.tool_precision_avg,
+            "tool_f1": self.tool_f1_avg,
             "avg_tools_per_query": self.avg_tools_per_query,
             "fr028_unnecessary_tool_rate": self.fr028_violation_rate,
         }
@@ -71,7 +78,9 @@ async def evaluate_trajectory(
     Async so it composes inside an existing event loop (gate script, tests).
     """
     report = TrajectoryReport()
-    counters = {"correct": [], "tools": 0, "violations": 0}
+    counters = {
+        "correct": [], "precision": [], "f1": [], "tools": 0, "violations": 0,
+    }
 
     async def _run() -> None:
         for entry in dataset:
@@ -83,36 +92,40 @@ async def evaluate_trajectory(
             classification = state["classification"]
             planned = list(agent._plan(state)["plan"])
 
-            expected = entry.get("expected_tools") or expectations.get("expected_tools") or []
-            expected_set = set(expected)
+            # Per-question gold labels win over the stratum default. Stratum
+            # defaults mislabelled mixed questions, which deflated the score.
+            expected = (
+                list((entry.get("expected") or {}).get("tools", []))
+                or list(entry.get("expected_tools", []))
+                or list(expectations.get("expected_tools", []))
+            )
+            scores = trajectory_scores(planned, expected)
 
-            planned_set = set(planned)
-            unnecessary = len(planned_set - expected_set)
-            missing = len(expected_set - planned_set)
-            if not expected_set:
-                exact = 1.0 if not planned else 0.0
-            else:
-                exact = (len(expected_set) - missing) / len(expected_set)
-
-            if unnecessary > 0:
+            if scores["unnecessary_tools"] > 0:
                 counters["violations"] += 1
-            counters["correct"].append(exact)
+            counters["correct"].append(scores["tool_recall"])
+            counters["precision"].append(scores["tool_precision"])
+            counters["f1"].append(scores["tool_f1"])
             counters["tools"] += len(planned)
 
             report.results.append(TrajectoryResult(
                 question=question,
                 classification=classification,
                 planned_tools=planned,
-                expected_tools=sorted(expected_set),
-                tool_correctness=round(exact, 4),
-                unnecessary_tools=unnecessary,
-                missing_tools=missing,
+                expected_tools=sorted(set(expected)),
+                tool_correctness=scores["tool_recall"],
+                unnecessary_tools=scores["unnecessary_tools"],
+                missing_tools=scores["missing_tools"],
+                tool_precision=scores["tool_precision"],
+                tool_f1=scores["tool_f1"],
             ))
 
     await _run()
 
     n = max(1, len(report.results))
     report.tool_correctness_avg = round(sum(counters["correct"]) / n, 4)
+    report.tool_precision_avg = round(sum(counters["precision"]) / n, 4)
+    report.tool_f1_avg = round(sum(counters["f1"]) / n, 4)
     report.avg_tools_per_query = round(counters["tools"] / n, 3)
     report.fr028_violation_rate = round(counters["violations"] / n, 4)
     return report

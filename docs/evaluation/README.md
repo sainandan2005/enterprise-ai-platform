@@ -1,32 +1,120 @@
 # Evaluation
 
-The platform measures retrieval **and** answer quality. Every run stores its full
-config snapshot so strategies are comparable over time (FR-038..FR-040).
+The platform measures retrieval, answer quality, abstention, and agent decisions.
+Every run stores the full model stack and a config fingerprint, so a score can
+be attributed to the embedding model, reranker, generation LLM, and judge that
+produced it (FR-038..FR-040).
+
+## What is model-agnostic, and what is not
+
+There is no single model-agnostic end-to-end score:
+
+| Layer | Depends on | Reported as |
+|---|---|---|
+| Document retrieval | embedding model, reranker, chunking | `precision_at_K`, `recall_at_K`, `mrr`, `ndcg_at_K` |
+| Chunk retrieval | same stack, finer grain | `chunk_precision_at_K`, `chunk_recall_at_K`, `chunk_mrr`, `chunk_ndcg_at_K` |
+| Answer quality | generation LLM | `answer_correctness`, `claim_faithfulness`, `groundedness`, `citation_coverage` |
+| Abstention | generation LLM | `refusal_correctness`, `false_refusal_rate` |
+| Agent decisions | planner/classifier | `tool_correctness`, `tool_precision`, `tool_f1` |
+
+The **dataset and scoring code** are model-agnostic: the same questions, gold
+labels, and formulas apply to every stack. A **model sweep** is a separate run
+with a different `config_fingerprint`; it is never compared to the pinned-stack
+baseline as if it were the same configuration.
+
+## Populations
+
+Unanswerable questions have no gold retrieval set. They are excluded from
+retrieval and answer aggregates and scored only on abstention:
+
+- answerable questions → retrieval + answer metrics
+- unanswerable questions → `refusal_correctness`
+- answerable questions that are refused → `false_refusal_rate`
+
+This removes the structural zeros that made the old overall averages
+uninterpretable. `retrieval_questions`, `answerable_questions`, and
+`unanswerable_questions` are stored so a run that silently evaluated nothing
+cannot pass the gate.
 
 ## Retrieval metrics
 
-| Metric | Formula (informal) |
-|--------|--------------------|
-| **Recall@K** | \|relevant ∩ retrieved[:K]\| / \|relevant\| |
-| **Precision@K** | \|relevant ∩ retrieved[:K]\| / K |
-| **MRR** | mean over queries of 1/rank(first relevant hit) |
-| **nDCG@K** | DCG@K / IDCG@K (graded relevance) |
+Document-level metrics are computed against `expected_document_ids`; retrieved
+documents are deduplicated before scoring.
 
-Computed against `expected_document_ids` in the dataset. Retrieved IDs are
-deduplicated per document before scoring.
+Chunk-level metrics use `expected.gold_quotes`. A retrieved chunk is relevant
+when it contains a gold quote, and chunk recall is the share of gold quotes
+covered by at least one retrieved chunk. Quotes are matched after lowercasing
+and collapsing whitespace, so line wraps do not matter. This avoids depending on
+chunk IDs, which are generated with `uuid4()` at ingestion time.
 
-## Answer-quality metrics (deterministic, no LLM judge)
+nDCG is graded per gold quote: a quote earns credit only once, at the rank of
+the first chunk that covers it, and the ideal ranking finds every gold quote in
+the first chunk. Finding one quote in several chunks therefore cannot push the
+score above 1.0.
+
+| Metric | Informal formula |
+|---|---|
+| Precision@K | relevant retrieved in top K / K |
+| Recall@K (documents) | relevant documents retrieved / gold documents |
+| Recall@K (chunks) | gold quotes present in top K chunks / gold quotes |
+| MRR | mean of 1/rank(first relevant hit) |
+| nDCG@K | graded DCG@K / ideal DCG, one credit per gold quote at the rank of its first covering chunk |
+
+## Answer and abstention metrics (deterministic)
 
 | Metric | What it measures |
-|--------|------------------|
-| **Groundedness** | answer contains ≥1 `[Source N]` citation |
-| **Citation coverage** | fraction of `expected_answer_contains` tokens present in retrieved context |
-| **Hallucination flag** | answer claims an expected fragment that appears in *no* retrieved chunk |
+|---|---|
+| `answer_correctness` | share of structured `required_facts` stated in the answer |
+| `claim_faithfulness` | share of answer claims supported by retrieved context |
+| `answer_relevancy` | content-word overlap between question and answer |
+| `groundedness` | share of answers with at least one citation that resolves to a retrieved source |
+| `citation_coverage` | share of required facts present in the cited chunks |
+| `potential_hallucination_rate` | answers asserting a required fact absent from all retrieved context |
+| `refusal_correctness` | unanswerable questions correctly declined (paraphrase-aware refusal patterns, not exact phrases) |
+| `false_refusal_rate` | answerable questions incorrectly declined |
+
+Numeric facts are matched with digit boundaries: `"5"` does **not** match `"25"`
+or `"2025"`. Facts may list several acceptable phrasings via `any_of`.
+
+Text is normalized before matching (lowercase, Unicode NFKC, dash variants
+unified, whitespace collapsed, no space before `%`), so typography does not
+decide a score: `"4%"` matches `"4 %"`, and `"full-time"` matches `"full‑time"`.
+
+Citation markers are accepted in the forms the generator actually emits —
+`[Source 1]`, `【Source 1】`, and variants with narrow no-break spaces — and a
+citation only counts as valid when its index falls within the retrieved chunks.
+Refusal detection uses the phrasings the model really produces (for example
+"the provided evidence does not contain …", "not documented", "cannot
+confirm"); an empty answer counts as a refusal.
+
+The optional LLM judge is reported as `judge_faithfulness` and **never replaces**
+the deterministic score. The merge gate uses deterministic checks only.
 
 ## Dataset
 
-`backend/app/evaluation/datasets/retrieval_benchmark.json` — 8 hand-checked
-enterprise questions, each with `expected_document_ids` and `expected_answer_contains`.
+`backend/app/evaluation/datasets/retrieval_benchmark.json` — 57 hand-checked
+questions over 8 seeded documents.
+
+```json
+{
+  "id": "q-leave-policy",
+  "stratum": "single_fact",
+  "question": "How many annual leave days does each employee receive?",
+  "answerable": true,
+  "expected_document_ids": ["seed-hr-handbook"],
+  "expected": {
+    "gold_quotes": ["Every full-time employee receives 20 annual leave days per calendar year"],
+    "required_facts": [{"id": "leave-days", "any_of": ["20 annual leave days", "20 days per calendar year"]}],
+    "tools": ["enterprise_rag"]
+  }
+}
+```
+
+Unanswerable entries set `"answerable": false`, empty gold lists, and
+`"expect_refusal": true`.
+
+The seeded corpus covers HR, finance, engineering, IT, security, travel,
+support, and data retention.
 
 ## Running
 
@@ -41,10 +129,32 @@ curl http://localhost:8000/api/v1/evaluation/results -H "Authorization: Bearer $
 curl http://localhost:8000/api/v1/evaluation/benchmarks -H "Authorization: Bearer $TOKEN"
 ```
 
-Each run persists: name, config snapshot, metrics, per-question details, latency.
+Each run persists: name, full model/config snapshot, config fingerprint, dataset
+hash, metrics, per-question details, and latency.
 
-## Comparing strategies
+## Gate
 
-Use `config_overrides` to sweep `retrieval_strategy`, `top_k`, hybrid weights, etc.
-The `evaluation_runs` table lets you compare `precision_at_5`, `recall_at_5`, `mrr`,
-`ndcg_at_5`, `groundedness`, `citation_coverage`, and hallucination rate across runs.
+```bash
+cd backend
+python scripts/eval_gate.py                  # compare only
+python scripts/eval_gate.py --update-baseline  # accept current run (pinned stack)
+python scripts/eval_gate.py --metrics-file run.json  # gate a recorded payload
+```
+
+`--metrics-file` replays a payload shaped like the baseline (`metrics` plus
+`dataset_hash` and `config_fingerprint`), so the gate itself is exercised in CI
+without Postgres, Qdrant, or a model. It never writes the baseline.
+
+
+The gate fails when:
+
+- a gated metric is missing from either side,
+- a metric drops beyond its own tolerance,
+- a higher-is-worse metric rises beyond its tolerance,
+- an absolute safety floor is missed,
+- any required population is empty,
+- the dataset hash or config fingerprint no longer matches the baseline.
+
+The baseline is only written with `--update-baseline`. It lives in
+`backend/tests/evaluation/baseline.json` and must be regenerated on the pinned
+production stack after a dataset or model change.

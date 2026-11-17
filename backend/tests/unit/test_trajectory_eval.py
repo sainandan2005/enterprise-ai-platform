@@ -27,6 +27,16 @@ def test_golden_dataset_has_required_fields():
         assert entry["question"]
         assert "stratum" in entry
         assert isinstance(entry["expected_document_ids"], list)
+        expected = entry["expected"]
+        assert isinstance(expected["gold_quotes"], list)
+        assert isinstance(expected["required_facts"], list)
+        assert expected["tools"], f"{entry['id']} needs a per-question tool label"
+        if entry["answerable"]:
+            assert expected["gold_quotes"], f"{entry['id']} needs a gold quote"
+            assert expected["required_facts"], f"{entry['id']} needs required facts"
+        else:
+            assert expected["gold_quotes"] == []
+            assert entry["expected_document_ids"] == []
 
 
 def test_golden_dataset_strata_coverage():
@@ -41,6 +51,7 @@ def test_unanswerable_queries_expect_refusal():
     assert unanswerable, "unanswerable stratum must exist"
     for e in unanswerable:
         assert e.get("expect_refusal") is True
+        assert e["answerable"] is False
         assert e["expected_document_ids"] == []
 
 

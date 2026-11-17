@@ -33,7 +33,13 @@ jobs:
       - name: Trajectory + metric unit gates (no infra needed)
         env:
           SECRET_KEY: ci-secret-key
-        run: pytest tests/unit/test_trajectory_eval.py tests/unit/test_answer_metrics.py -q
+        run: pytest tests/unit/test_trajectory_eval.py tests/unit/test_answer_metrics.py tests/unit/test_eval_metrics.py tests/unit/test_eval_gate.py -q
+      # Proves the gate script and the baseline contract still line up; the
+      # numbers are the recorded baseline, so this is a wiring check, not a run.
+      - name: Gate the recorded baseline (no infra needed)
+        env:
+          SECRET_KEY: ci-secret-key
+        run: python scripts/eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only
 
   # Manual: point at an environment with docker compose up and un-comment.
   # live-benchmark:

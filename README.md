@@ -312,7 +312,7 @@ through `documents` on the retrieval call.
 
 **Answer quality** is measured deterministically:
 - **Groundedness**: `1.0` if the final answer includes a citation (`[Source N]`), else `0.0`
-- **Citation coverage**: fraction of `expected_answer_contains` tokens found in cited context
+- **Citation coverage**: share of required facts supported by the chunks the answer actually cites
 - **Hallucination flagging** — true when a claim in the answer is not substantiated by retrieved evidence
 
 Results persist to PostgreSQL as `evaluation_runs` records, enabling trend comparison across retrieval strategies.

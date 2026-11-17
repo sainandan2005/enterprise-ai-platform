@@ -60,5 +60,44 @@ def test_refusal_detection_positive():
     assert refusal_detected("")
 
 
+def test_refusal_detection_recognises_real_model_phrasing():
+    # Verbatim answers from the 2026-11-17 run; the old exact-phrase heuristic
+    # scored every one of these as an answer, forcing refusal_correctness to 0.
+    assert refusal_detected(
+        "The provided evidence does not contain any information about the "
+        "payroll provider the company uses."
+    )
+    assert refusal_detected(
+        "The provided evidence does not include any information about paid "
+        "sick-day accrual for contractors."
+    )
+    assert refusal_detected(
+        "The provided evidence does not contain any information about a gym "
+        "membership reimbursement program. Therefore, based on the available "
+        "sources, I cannot confirm whether the company offers such a benefit."
+    )
+    assert refusal_detected("That detail is not documented in the handbook.")
+    assert refusal_detected("No record of an equity vesting schedule was found.")
+    assert refusal_detected("I am unable to determine the carbon offset target.")
+
+
 def test_refusal_detection_negative():
     assert not refusal_detected("Employees receive 20 annual leave days per year.")
+    # A normal answer that happens to contain a negated clause is not a refusal.
+    assert not refusal_detected(
+        "Contractors do not receive leave, but full-time employees get 20 days "
+        "per calendar year."
+    )
+
+
+def test_partial_answer_is_not_a_refusal():
+    # Verbatim shape from q-compare-approvals: one half answered with a citation,
+    # the other half declined. It satisfied a required fact, so it answered.
+    partial = (
+        "Any expense above the $75-per-person cap must receive VP approval in"
+        " advance [Source 1]. The provided documentation does not include a"
+        " description of the missed-release procedure."
+    )
+    assert refusal_detected(partial, facts_covered=1) is False
+    # With no fact satisfied the same text is a refusal.
+    assert refusal_detected(partial, facts_covered=0) is True
