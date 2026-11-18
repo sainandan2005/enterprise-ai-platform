@@ -366,3 +366,29 @@ def trajectory_scores(
         "unnecessary_tools": len(unnecessary),
         "missing_tools": len(missing),
     }
+
+
+def add_usage_metrics(
+    metrics: dict, usage: dict[str, int] | None, questions: int
+) -> None:
+    """Fold a batch of LLM usage into a run payload, accumulating across calls.
+
+    ``token_cost`` meters answer generation only. A benchmark run also classifies
+    every question in its trajectory phase, so budgeting a run from ``token_cost``
+    undercounts it by roughly a third; two averaged runs on a 200 k/day quota came
+    close to the limit on that basis. These keys report what the run actually
+    spent, so a repeat count can be planned from a measurement.
+
+    Usage is all-or-nothing: if any call hid its token count the totals are
+    removed rather than reported low, matching how ``token_cost`` is handled.
+    """
+    keys = ("llm_calls", "token_cost_run_total", "token_cost_run_total_per_question")
+    if not usage or not usage.get("calls") or usage.get("calls_without_usage"):
+        for key in keys:
+            metrics.pop(key, None)
+        return
+    calls = int(metrics.get("llm_calls", 0)) + int(usage.get("calls", 0))
+    tokens = int(metrics.get("token_cost_run_total", 0)) + int(usage.get("total_tokens", 0))
+    metrics["llm_calls"] = calls
+    metrics["token_cost_run_total"] = tokens
+    metrics["token_cost_run_total_per_question"] = round(tokens / max(1, questions), 1)

@@ -76,6 +76,57 @@ def rate_limit_delay(response: httpx.Response, attempt: int) -> float:
     return min(max(delay, 0.5) + 0.5, MAX_RATE_LIMIT_DELAY)
 
 
+class UsageMeter:
+    """Token accounting summed over every completion this process makes.
+
+    ``last_usage`` describes a single call. A measured run needs the total, which
+    is a different number and a larger one: an evaluation answers each question
+    and also classifies it, and the classifier has its own client instance. A
+    module-level meter is enough because an evaluation run is sequential; a
+    caller measures a run by taking a snapshot before and after it.
+    """
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.calls = 0
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self.total_tokens = 0
+        self.calls_without_usage = 0
+
+    def record(self, usage: dict[str, int] | None) -> None:
+        self.calls += 1
+        if not usage:
+            # Counted, not guessed: a total that silently omits a call is worse
+            # than a total the caller knows is incomplete.
+            self.calls_without_usage += 1
+            return
+        prompt = int(usage.get("prompt_tokens", 0))
+        completion = int(usage.get("completion_tokens", 0))
+        self.prompt_tokens += prompt
+        self.completion_tokens += completion
+        self.total_tokens += int(usage.get("total_tokens") or prompt + completion)
+
+    def snapshot(self) -> dict[str, int]:
+        return {
+            "calls": self.calls,
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "total_tokens": self.total_tokens,
+            "calls_without_usage": self.calls_without_usage,
+        }
+
+
+usage_meter = UsageMeter()
+
+
+def usage_delta(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
+    """Usage added between two snapshots of the same meter."""
+    return {key: after[key] - before[key] for key in before}
+
+
 class LLMProvider(ABC):
     """Stable LLM interface: generation only — never search, plan, or truth."""
 
@@ -129,6 +180,9 @@ class GroqLLM(LLMProvider):
 
     async def complete(self, system: str, user: str, temperature: float = 0.2) -> str:
         start = time.perf_counter()
+        # Cleared first: a provider that omits usage on this call must not inherit
+        # the previous call's numbers and be costed twice.
+        self.last_usage = None
         payload = {
             "model": self._model,
             "messages": [
@@ -159,6 +213,7 @@ class GroqLLM(LLMProvider):
                     usage.get("total_tokens") or prompt_tokens + completion_tokens
                 ),
             }
+        usage_meter.record(self.last_usage)
         llm_tokens.labels(kind="prompt").inc(usage.get("prompt_tokens", 0))
         llm_tokens.labels(kind="completion").inc(usage.get("completion_tokens", 0))
         llm_latency.observe(latency)

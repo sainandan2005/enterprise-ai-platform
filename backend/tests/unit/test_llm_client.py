@@ -116,3 +116,47 @@ def test_default_backoff_grows_and_is_capped():
     assert rate_limit_delay(bare, 3) == pytest.approx(40.5)
     assert rate_limit_delay(bare, 10) == llm_module.MAX_RATE_LIMIT_DELAY
     assert rate_limit_delay(httpx.Response(429, headers={"retry-after": "0"}), 0) == pytest.approx(1.0)
+
+
+def test_a_completion_records_its_usage_on_the_process_meter():
+    llm_module.usage_meter.reset()
+    llm = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=_OK_BODY)]))
+    _run(llm)
+    assert llm_module.usage_meter.snapshot() == {
+        "calls": 1,
+        "prompt_tokens": 10,
+        "completion_tokens": 2,
+        "total_tokens": 12,
+        "calls_without_usage": 0,
+    }
+
+
+def test_usage_accumulates_across_calls_and_clients():
+    """A run uses more than one client: the service answers, the agent classifies."""
+    llm_module.usage_meter.reset()
+    body = {"choices": [{"message": {"content": "a"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
+    answering = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=body)]))
+    classifying = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=body)]))
+    _run(answering)
+    _run(classifying)
+    snapshot = llm_module.usage_meter.snapshot()
+    assert snapshot["calls"] == 2
+    assert snapshot["total_tokens"] == 240
+
+
+def test_a_response_without_usage_is_counted_as_incomplete_not_as_zero():
+    llm_module.usage_meter.reset()
+    bare = {"choices": [{"message": {"content": "a"}}]}
+    llm = GroqLLM(api_key="k", model="m", client=_client(
+        [httpx.Response(200, json=_OK_BODY), httpx.Response(200, json=bare)]
+    ))
+    _run(llm)
+    assert llm.last_usage["total_tokens"] == 12
+    _run(llm)
+    # Not the previous call's numbers carried forward, and not silent zero.
+    assert llm.last_usage is None
+    snapshot = llm_module.usage_meter.snapshot()
+    assert snapshot["calls"] == 2
+    assert snapshot["calls_without_usage"] == 1
+    assert snapshot["total_tokens"] == 12

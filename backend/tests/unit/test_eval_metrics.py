@@ -1,6 +1,9 @@
 """Unit tests for the pure evaluation metric core."""
+import pytest
+
 from app.evaluation.metrics import (
     abstention_outcome,
+    add_usage_metrics,
     chunk_retrieval,
     citation_quality,
     citation_report,
@@ -301,3 +304,40 @@ class TestTrajectory:
         assert trajectory_scores(["enterprise_rag", "sql"], ["enterprise_rag"])["exact_match"] == 0.0
         assert trajectory_scores(["sql", "enterprise_rag"],
                                  ["enterprise_rag", "sql"])["exact_match"] == 1.0
+
+
+class TestRunUsage:
+    """token_cost meters answers; a run also classifies every question."""
+
+    def test_accumulates_service_and_trajectory_batches(self):
+        metrics = {}
+        add_usage_metrics(metrics, {"calls": 57, "total_tokens": 40000,
+                                    "prompt_tokens": 38000, "completion_tokens": 2000,
+                                    "calls_without_usage": 0}, 57)
+        assert metrics["llm_calls"] == 57
+        assert metrics["token_cost_run_total"] == 40000
+        assert metrics["token_cost_run_total_per_question"] == pytest.approx(701.8)
+
+        add_usage_metrics(metrics, {"calls": 57, "total_tokens": 25000,
+                                    "prompt_tokens": 24000, "completion_tokens": 1000,
+                                    "calls_without_usage": 0}, 57)
+        assert metrics["llm_calls"] == 114
+        assert metrics["token_cost_run_total"] == 65000
+        assert metrics["token_cost_run_total_per_question"] == pytest.approx(1140.4)
+
+    def test_is_omitted_when_a_call_hid_its_usage(self):
+        metrics = {"llm_calls": 10, "token_cost_run_total": 5000,
+                   "token_cost_run_total_per_question": 100.0}
+        add_usage_metrics(metrics, {"calls": 3, "total_tokens": 900,
+                                    "prompt_tokens": 800, "completion_tokens": 100,
+                                    "calls_without_usage": 1}, 50)
+        # Under-reporting is worse than reporting nothing.
+        assert "token_cost_run_total" not in metrics
+        assert "llm_calls" not in metrics
+
+    def test_is_omitted_when_no_call_was_made(self):
+        metrics = {}
+        add_usage_metrics(metrics, {"calls": 0, "total_tokens": 0,
+                                    "prompt_tokens": 0, "completion_tokens": 0,
+                                    "calls_without_usage": 0}, 57)
+        assert metrics == {}

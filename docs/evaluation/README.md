@@ -16,7 +16,7 @@ There is no single model-agnostic end-to-end score:
 | Answer quality | generation LLM | `answer_correctness`, `claim_faithfulness`, `groundedness`, `citation_coverage` |
 | Abstention | generation LLM | `refusal_correctness`, `false_refusal_rate` |
 | Agent decisions | planner/classifier | `tool_correctness`, `tool_precision`, `tool_f1`, `exact_plan_match` |
-| Operations | the stack itself | `latency_ms`, `retrieval_latency_ms_mean/p95`, `generation_latency_ms_mean`, `token_cost` |
+| Operations | the stack itself | `latency_ms`, `retrieval_latency_ms_mean/p95`, `generation_latency_ms_mean`, `token_cost`, `llm_calls`, `token_cost_run_total` |
 
 The **dataset and scoring code** are model-agnostic: the same questions, gold
 labels, and formulas apply to every stack. A **model sweep** is a separate run
@@ -102,10 +102,19 @@ The optional LLM judge is reported as `judge_faithfulness` and **never replaces*
 the deterministic score. The merge gate uses deterministic checks only.
 
 `token_cost` is the run's prompt + completion tokens for **answer generation**,
-taken from the provider's `usage` block (one benchmark run costs roughly 40 k
-tokens on the pinned stack). The trajectory planner's own calls are separate and
-not included. It is reported only when every generation reported usage; a
-provider that stays silent yields no `token_cost` rather than an estimate.
+taken from the provider's `usage` block. It is reported only when every
+generation reported usage; a provider that stays silent yields no `token_cost`
+rather than an estimate.
+
+`token_cost` is **not the cost of a run**. A run also classifies every question
+in its trajectory phase, so its real total is well above the ~40 k that answers
+alone cost; a 200 k/day free-tier quota buys about two averaged runs, not five.
+Budget repeats from `token_cost_run_total` (`llm_calls` calls,
+`token_cost_run_total_per_question` per question), which sums every completion
+the process made during the run, including the planner's own client. Both totals
+are all-or-nothing: one call that hides its usage drops them, so a run is never
+costed low by accident. The committed baseline predates these keys and carries
+`token_cost` only; the first run recorded after them reports both.
 
 ## Dataset
 
@@ -177,8 +186,9 @@ averaged, because they did not score the same questions.
 Gated metrics are the ones stable enough to separate signal from noise:
 retrieval (including `hit_at_1`/`hit_at_3`), answer correctness, faithfulness,
 citation coverage, abstention, and tool correctness. `citation_precision`,
-`citation_recall`, `exact_plan_match`, latency, and `token_cost` are recorded in
-the baseline and printed, but deliberately not gated.
+`citation_recall`, `exact_plan_match`, latency, `token_cost`, and
+`token_cost_run_total` are recorded in the baseline and printed, but
+deliberately not gated.
 
 
 The gate fails when:

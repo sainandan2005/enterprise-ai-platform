@@ -58,10 +58,11 @@ async def run_benchmark(repeats: int = 1) -> list[tuple[dict, dict, str]]:
     """
     from app.agents import OrchestrationAgent
     from app.database import async_session_factory, init_db
+    from app.evaluation.metrics import add_usage_metrics
     from app.evaluation.service import EvaluationService, load_dataset
     from app.evaluation.trajectory import evaluate_trajectory
     from app.services import Container
-    from app.tools.llm import LLMFactory
+    from app.tools.llm import LLMFactory, usage_delta, usage_meter
 
     await init_db()
     container = Container()
@@ -73,8 +74,17 @@ async def run_benchmark(repeats: int = 1) -> list[tuple[dict, dict, str]]:
         for index in range(repeats):
             service = EvaluationService(container.retrieval, llm=container.llm)
             run = await service.run(db, name="ci-gate")
+            # The trajectory planner calls the LLM too. Its tokens belong to the
+            # run's cost, or the next --repeats plan is budgeted from half of it.
+            before_trajectory = usage_meter.snapshot()
             trajectory = await evaluate_trajectory(agent, dataset)
-            results.append(({**run.metrics, **trajectory.to_dict()}, run.config, str(run.id)))
+            metrics = {**run.metrics, **trajectory.to_dict()}
+            add_usage_metrics(
+                metrics,
+                usage_delta(before_trajectory, usage_meter.snapshot()),
+                len(dataset),
+            )
+            results.append((metrics, run.config, str(run.id)))
             print(f"Completed live run {index + 1}/{repeats} ({run.id})")
     return results
 

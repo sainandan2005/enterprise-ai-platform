@@ -27,6 +27,7 @@ from app.evaluation.answer_metrics import answer_relevancy, claim_faithfulness, 
 from app.evaluation.metrics import (
     SCHEMA_VERSION,
     abstention_outcome,
+    add_usage_metrics,
     chunk_retrieval,
     citation_quality,
     citation_report,
@@ -45,7 +46,7 @@ from app.models.orm import EvaluationRun
 from app.models.schemas import UserProfile
 from app.observability import get_logger
 from app.retrieval import RetrievalPipeline
-from app.tools.llm import LLMProvider
+from app.tools.llm import LLMProvider, usage_delta, usage_meter
 
 logger = get_logger()
 
@@ -129,6 +130,9 @@ class EvaluationService:
         prompt_tokens = 0
         completion_tokens = 0
         usage_complete = bool(self._llm)
+        # Every completion this run makes, not just its answers: see
+        # add_usage_metrics for why the difference matters.
+        usage_before = usage_meter.snapshot()
 
         for entry in dataset:
             question = entry["question"]
@@ -310,6 +314,9 @@ class EvaluationService:
             metrics["token_cost_per_question"] = round(
                 (prompt_tokens + completion_tokens) / max(1, len(details)), 1,
             )
+        add_usage_metrics(
+            metrics, usage_delta(usage_before, usage_meter.snapshot()), len(details)
+        )
 
         judge_scores = [d["judge_faithfulness"] for d in answerable_rows
                         if d["judge_faithfulness"] is not None]
