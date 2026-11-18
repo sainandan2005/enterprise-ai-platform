@@ -26,21 +26,21 @@
     "top_k": 8
   },
   "config_fingerprint": "9d98b8539437217ab21c616a806cfe1654a841c6bbae0053a5005245130e4fa6",
-  "created_at": "2026-11-17T06:18:28.570723+00:00",
+  "created_at": "2026-11-18T11:32:08.770248+00:00",
   "dataset_hash": "b21f65e44999b6f421f416dcf07bc6517247c08145a90f8f94af01728d2c8c9d",
   "dataset_version": 2,
   "metrics": {
-    "answer_correctness": 0.9184,
+    "answer_correctness": 0.9082,
     "answer_generation_failures": 0,
-    "answer_relevancy": 0.7193,
+    "answer_relevancy": 0.7091,
     "answerable_questions": 49,
-    "avg_tools_per_query": 0.895,
+    "avg_tools_per_query": 0.982,
     "chunk_mrr": 0.9796,
     "chunk_ndcg_at_8": 0.9723,
     "chunk_precision_at_8": 0.2245,
     "chunk_recall_at_8": 1.0,
     "citation_coverage": 0.9898,
-    "claim_faithfulness": 0.7681,
+    "claim_faithfulness": 0.7364,
     "dataset_version": 2,
     "false_refusal_rate": 0.0,
     "fr028_unnecessary_tool_rate": 0.0702,
@@ -52,16 +52,16 @@
         "answer_correctness": 0.9286,
         "answerable": 7,
         "chunk_recall_at_8": 1.0,
-        "claim_faithfulness": 0.4959,
+        "claim_faithfulness": 0.4476,
         "n": 7,
         "precision_at_8": 0.1429,
         "recall_at_8": 1.0
       },
       "multi_hop": {
-        "answer_correctness": 0.85,
+        "answer_correctness": 0.8,
         "answerable": 10,
         "chunk_recall_at_8": 1.0,
-        "claim_faithfulness": 0.65,
+        "claim_faithfulness": 0.565,
         "n": 10,
         "precision_at_8": 0.15,
         "recall_at_8": 1.0
@@ -70,7 +70,7 @@
         "answer_correctness": 0.9375,
         "answerable": 32,
         "chunk_recall_at_8": 1.0,
-        "claim_faithfulness": 0.8646,
+        "claim_faithfulness": 0.8531,
         "n": 32,
         "precision_at_8": 0.125,
         "recall_at_8": 1.0
@@ -86,9 +86,9 @@
     "recall_at_8": 1.0,
     "refusal_correctness": 0.875,
     "retrieval_questions": 49,
-    "tool_correctness": 0.8246,
-    "tool_f1": 0.8246,
-    "tool_precision": 0.9298,
+    "tool_correctness": 0.9123,
+    "tool_f1": 0.9064,
+    "tool_precision": 0.9386,
     "unanswerable_questions": 8
   }
 }
