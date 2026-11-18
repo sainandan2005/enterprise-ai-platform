@@ -25,13 +25,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.evaluation.answer_metrics import answer_relevancy, claim_faithfulness, refusal_detected
 from app.evaluation.metrics import (
+    SCHEMA_VERSION,
     abstention_outcome,
     chunk_retrieval,
+    citation_quality,
     citation_report,
     dedupe,
     document_retrieval,
     fact_present,
+    hit_at_k,
     ndcg_at_k,
+    percentile,
     precision_at_k,
     recall_at_k,
     reciprocal_rank,
@@ -122,6 +126,9 @@ class EvaluationService:
         strategy = config_overrides.get("retrieval_strategy", settings.retrieval_strategy)
         started = time.perf_counter()
         details: list[dict] = []
+        prompt_tokens = 0
+        completion_tokens = 0
+        usage_complete = bool(self._llm)
 
         for entry in dataset:
             question = entry["question"]
@@ -129,7 +136,9 @@ class EvaluationService:
             gold_docs = list(entry.get("expected_document_ids", []))
             answerable = is_answerable(entry)
 
+            retrieval_started = time.perf_counter()
             result = await self._retrieval.retrieve(question, ADMIN, strategy=strategy, top_k=k)
+            retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
             chunks = [(c.metadata.chunk_id, c.text) for c in result.chunks]
             retrieved_docs = dedupe(c.metadata.document_id for c in result.chunks)
 
@@ -140,10 +149,21 @@ class EvaluationService:
             chunks_text = "\n".join(text for _, text in chunks)
             answer = ""
             answer_error: str | None = None
+            generation_ms: float | None = None
             if self._llm and chunks_text:
                 system, user_prompt = build_prompt(question, context_block["context"], [])
+                generation_started = time.perf_counter()
                 try:
                     answer = await self._llm.complete(system, user_prompt, temperature=0.0)
+                    generation_ms = (time.perf_counter() - generation_started) * 1000
+                    usage = getattr(self._llm, "last_usage", None)
+                    if usage:
+                        prompt_tokens += usage.get("prompt_tokens", 0)
+                        completion_tokens += usage.get("completion_tokens", 0)
+                    else:
+                        # A provider that reports no usage must not be costed by
+                        # guesswork; drop token_cost rather than undercount it.
+                        usage_complete = False
                 except Exception as exc:  # noqa: BLE001 - recorded, not hidden
                     # Keep the provider's reason: a bare type name cannot tell a
                     # throttled call from a rejected payload.
@@ -162,15 +182,17 @@ class EvaluationService:
             # answer that declines one sub-question is not a refusal.
             refused = refusal_detected(answer, facts_covered=len(covered_facts))
             outcome = abstention_outcome(answerable, refused)
-            cited_text = " ".join(
+            cited_chunks = [
                 chunks[index - 1][1]
                 for index in citations.indices
                 if 1 <= index <= len(chunks)
-            )
+            ]
+            cited_text = " ".join(cited_chunks)
             citation_support, _, _ = (
                 required_fact_coverage(cited_text, expected["required_facts"])
                 if expected["required_facts"] else (0.0, [], [])
             )
+            cites = citation_quality(answer, cited_chunks, expected["required_facts"])
 
             asserted = [f for f in expected["required_facts"]
                         if fact_present(f.get("any_of", []), answer)]
@@ -203,6 +225,8 @@ class EvaluationService:
                 "quotes_covered": chunk_scores.quotes_covered,
                 "precision_at_k": doc_scores["precision"],
                 "recall_at_k": doc_scores["recall"],
+                "hit_at_1": hit_at_k(retrieved_docs, set(gold_docs), 1),
+                "hit_at_3": hit_at_k(retrieved_docs, set(gold_docs), 3),
                 "reciprocal_rank": doc_scores["mrr"],
                 "ndcg": doc_scores["ndcg"],
                 "chunk_precision_at_k": chunk_scores.precision,
@@ -222,18 +246,33 @@ class EvaluationService:
                 "citations_total": citations.total,
                 "citations_valid": citations.valid,
                 "citations_invalid": citations.invalid,
+                "citation_precision": cites.precision,
+                "citation_recall": cites.recall,
                 "groundedness": 1.0 if citations.grounded else 0.0,
                 "citation_coverage": citation_support,
                 "potential_hallucination": hallucination_flag,
                 "refusal_detected": refused,
                 "abstention_outcome": outcome,
+                "retrieval_latency_ms": round(retrieval_ms, 1),
+                "generation_latency_ms": (
+                    round(generation_ms, 1) if generation_ms is not None else None
+                ),
             })
 
         answerable_rows = [d for d in details if d["answerable"]]
         unanswerable_rows = [d for d in details if not d["answerable"]]
 
+        retrieval_latencies = [d["retrieval_latency_ms"] for d in details]
+        generation_latencies = [d["generation_latency_ms"] for d in details
+                                if d["generation_latency_ms"] is not None]
+
         metrics: dict = {
+            "schema_version": SCHEMA_VERSION,
             "dataset_version": DATASET_VERSION,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+            "retrieval_latency_ms_mean": _avg(retrieval_latencies),
+            "retrieval_latency_ms_p95": round(percentile(retrieval_latencies, 0.95), 1),
+            "generation_latency_ms_mean": _avg(generation_latencies),
             "retrieval_questions": len(answerable_rows),
             "answerable_questions": len(answerable_rows),
             "unanswerable_questions": len(unanswerable_rows),
@@ -243,6 +282,8 @@ class EvaluationService:
             f"recall_at_{k}": _avg([d["recall_at_k"] for d in answerable_rows]),
             "mrr": _avg([d["reciprocal_rank"] for d in answerable_rows]),
             f"ndcg_at_{k}": _avg([d["ndcg"] for d in answerable_rows]),
+            "hit_at_1": _avg([d["hit_at_1"] for d in answerable_rows]),
+            "hit_at_3": _avg([d["hit_at_3"] for d in answerable_rows]),
             # Chunk-level retrieval against verbatim gold quotes.
             f"chunk_precision_at_{k}": _avg([d["chunk_precision_at_k"] for d in answerable_rows]),
             f"chunk_recall_at_{k}": _avg([d["chunk_recall_at_k"] for d in answerable_rows]),
@@ -254,11 +295,21 @@ class EvaluationService:
             "answer_relevancy": _avg([d["answer_relevancy"] for d in answerable_rows]),
             "groundedness": _avg([d["groundedness"] for d in answerable_rows]),
             "citation_coverage": _avg([d["citation_coverage"] for d in answerable_rows]),
+            "citation_precision": _avg([d["citation_precision"] for d in answerable_rows]),
+            "citation_recall": _avg([d["citation_recall"] for d in answerable_rows]),
             "potential_hallucination_rate": round(
                 sum(1 for d in answerable_rows if d["potential_hallucination"])
                 / max(1, len(answerable_rows)), 4,
             ),
         }
+
+        if usage_complete and (prompt_tokens or completion_tokens):
+            # Real provider usage, not an estimate: a fabricated token count is
+            # worse than no token count.
+            metrics["token_cost"] = prompt_tokens + completion_tokens
+            metrics["token_cost_per_question"] = round(
+                (prompt_tokens + completion_tokens) / max(1, len(details)), 1,
+            )
 
         judge_scores = [d["judge_faithfulness"] for d in answerable_rows
                         if d["judge_faithfulness"] is not None]

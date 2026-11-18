@@ -7,10 +7,13 @@ from pathlib import Path
 from app.evaluation.gate import (
     FLOORS,
     POLICY,
+    average_runs,
     check_compatibility,
     check_populations,
+    check_schema,
     compare_metrics,
 )
+from app.evaluation.metrics import SCHEMA_VERSION
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 GATE_SCRIPT = BACKEND_ROOT / "scripts" / "eval_gate.py"
@@ -27,6 +30,77 @@ def _metrics(**overrides) -> dict:
 
 def test_identical_metrics_pass():
     assert compare_metrics(_metrics(), _metrics()) == []
+
+
+def _run(**overrides) -> dict:
+    metrics = {
+        "schema_version": SCHEMA_VERSION,
+        "answerable_questions": 49,
+        "unanswerable_questions": 8,
+        "retrieval_questions": 49,
+        "answer_generation_failures": 0,
+        "per_stratum": {"single_fact": {"n": 32, "answer_correctness": 0.90}},
+    }
+    metrics.update(_metrics(**overrides))
+    return metrics
+
+
+class TestAveragingRepeatedRuns:
+    """Answer and tool metrics swing ~0.05 between identical runs."""
+
+    def test_averages_noisy_metrics(self):
+        low = _run(answer_correctness=0.88, tool_correctness=0.80)
+        high = _run(answer_correctness=0.94, tool_correctness=0.90)
+        averaged = average_runs([low, high])
+        assert averaged["answer_correctness"] == 0.91
+        assert averaged["tool_correctness"] == 0.85
+
+    def test_population_counts_stay_integers(self):
+        averaged = average_runs([_run(), _run()])
+        assert averaged["answerable_questions"] == 49
+        assert isinstance(averaged["answerable_questions"], int)
+
+    def test_averages_per_stratum_entries(self):
+        first = _run()
+        second = _run()
+        second["per_stratum"] = {"single_fact": {"n": 32, "answer_correctness": 0.80}}
+        averaged = average_runs([first, second])
+        assert averaged["per_stratum"]["single_fact"]["answer_correctness"] == 0.85
+
+    def test_refuses_to_average_runs_that_scored_different_populations(self):
+        import pytest
+
+        other = _run()
+        other["answerable_questions"] = 48
+        with pytest.raises(ValueError, match="answerable_questions"):
+            average_runs([_run(), other])
+
+    def test_refuses_mismatched_metric_keys(self):
+        import pytest
+
+        other = _run()
+        del other["mrr"]
+        with pytest.raises(ValueError, match="same metric keys"):
+            average_runs([_run(), other])
+
+    def test_single_run_is_returned_unchanged(self):
+        run = _run()
+        assert average_runs([run]) == run
+
+
+def test_schema_version_mismatch_fails_the_gate():
+    failures = check_schema(_run(schema_version=SCHEMA_VERSION - 1),
+                            _run(schema_version=SCHEMA_VERSION - 1))
+    assert any("schema_version" in failure for failure in failures)
+
+
+def test_baseline_recorded_under_another_schema_fails():
+    failures = check_schema(_run(), _run(schema_version=SCHEMA_VERSION - 1))
+    assert any("regenerate the baseline" in failure for failure in failures)
+
+
+def test_matching_schema_passes():
+    assert check_schema(_run(), _run()) == []
 
 
 def test_drop_within_tolerance_passes():

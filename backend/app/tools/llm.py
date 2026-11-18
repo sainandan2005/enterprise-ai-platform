@@ -49,6 +49,22 @@ def _seconds(header: str | None) -> float | None:
     return total
 
 
+def is_daily_limit(response: httpx.Response) -> bool:
+    """True when a 429 is the daily token cap rather than the per-minute one.
+
+    The two need opposite handling: a minute window refills in seconds and is
+    worth waiting for, while a spent day only refills on the provider's clock. A
+    live 429 named ``tokens per day (TPD): Limit 200000`` and asked to wait 2 h;
+    retrying that four times stalls a run for minutes per call, then fails
+    anyway.
+    """
+    try:
+        body = response.text.lower()
+    except Exception:  # noqa: BLE001 - a body we cannot read is not a daily cap
+        return False
+    return "per day" in body or "(tpd)" in body
+
+
 def rate_limit_delay(response: httpx.Response, attempt: int) -> float:
     """How long to wait before retrying a 429: the provider's own advice if given."""
     delay = _seconds(response.headers.get("retry-after"))
@@ -78,6 +94,11 @@ class GroqLLM(LLMProvider):
         self._api_key = api_key or settings.groq_api_key
         self._model = model or settings.groq_model
         self._client = client
+        # Token usage of the most recent completion, so a caller can cost a run
+        # without the provider interface growing a second return value.
+        # ``None`` until a call succeeds, and providers that do not report
+        # usage are allowed to leave it unset.
+        self.last_usage: dict[str, int] | None = None
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
@@ -90,6 +111,11 @@ class GroqLLM(LLMProvider):
         """
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             response = await client.post(GROQ_CHAT_URL, headers=self._headers(), json=payload, timeout=60.0)
+            if response.status_code == RATE_LIMIT_STATUS and is_daily_limit(response):
+                raise LLMError(
+                    "Groq daily token limit exhausted: "
+                    f"{response.text[:300]}"
+                )
             if response.status_code != RATE_LIMIT_STATUS or attempt == MAX_RATE_LIMIT_RETRIES:
                 response.raise_for_status()
                 return response
@@ -123,6 +149,16 @@ class GroqLLM(LLMProvider):
         body = response.json()
         latency = time.perf_counter() - start
         usage = body.get("usage", {})
+        if usage:
+            prompt_tokens = int(usage.get("prompt_tokens", 0))
+            completion_tokens = int(usage.get("completion_tokens", 0))
+            self.last_usage = {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": int(
+                    usage.get("total_tokens") or prompt_tokens + completion_tokens
+                ),
+            }
         llm_tokens.labels(kind="prompt").inc(usage.get("prompt_tokens", 0))
         llm_tokens.labels(kind="completion").inc(usage.get("completion_tokens", 0))
         llm_latency.observe(latency)

@@ -67,6 +67,38 @@ def test_gives_up_after_the_retry_budget(sleeps):
     assert len(sleeps) == llm_module.MAX_RATE_LIMIT_RETRIES
 
 
+def test_daily_cap_fails_fast_instead_of_waiting_hours(sleeps):
+    # A real one: "... on tokens per day (TPD): Limit 200000, Used 199773 ...
+    # Please try again in 2h10m1.92s". Retrying that four times stalls a run for
+    # minutes per call and then fails anyway.
+    body = (
+        '{"error":{"message":"Rate limit reached ... on tokens per day (TPD): '
+        'Limit 200000, Used 199773, Requested 18287. Please try again in 2h10m1.92s."}}'
+    )
+    llm = GroqLLM(
+        api_key="k",
+        model="m",
+        client=_client([httpx.Response(429, text=body, headers={"retry-after": "7801"})]),
+    )
+    with pytest.raises(LLMError, match="daily token limit"):
+        _run(llm)
+    assert sleeps == []
+
+
+def test_per_minute_cap_is_still_retried(sleeps):
+    body = '{"error":{"message":"Rate limit reached ... on tokens per minute (TPM)"}}'
+    llm = GroqLLM(
+        api_key="k",
+        model="m",
+        client=_client([
+            httpx.Response(429, text=body, headers={"retry-after": "2"}),
+            httpx.Response(200, json=_OK_BODY),
+        ]),
+    )
+    assert _run(llm) == "answer"
+    assert sleeps == [2.5]
+
+
 def test_other_errors_are_not_retried(sleeps):
     llm = GroqLLM(
         api_key="k",

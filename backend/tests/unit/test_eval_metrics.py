@@ -2,9 +2,12 @@
 from app.evaluation.metrics import (
     abstention_outcome,
     chunk_retrieval,
+    citation_quality,
     citation_report,
     document_retrieval,
     fact_present,
+    hit_at_k,
+    percentile,
     required_fact_coverage,
     trajectory_scores,
 )
@@ -36,11 +39,93 @@ class TestDocumentRetrieval:
         assert scores["precision"] == 0.5
 
 
+class TestHitAtK:
+    """hit@K answers "did the user get anything useful", not "how much"."""
+
+    def test_hit_at_1_requires_the_top_rank(self):
+        assert hit_at_k(["d1"], {"d1"}, 1) == 1.0
+        assert hit_at_k(["x", "d1"], {"d1"}, 1) == 0.0
+
+    def test_hit_at_3_looks_past_the_first_result(self):
+        assert hit_at_k(["x", "d1"], {"d1"}, 3) == 1.0
+        assert hit_at_k(["x", "y", "z", "d1"], {"d1"}, 3) == 0.0
+
+    def test_empty_retrieval_misses(self):
+        assert hit_at_k([], {"d1"}, 3) == 0.0
+
+
+class TestPercentile:
+    def test_nearest_rank(self):
+        assert percentile([], 0.95) == 0.0
+        assert percentile([10.0, 20.0, 30.0, 40.0], 0.5) == 20.0
+        assert percentile([10.0, 20.0, 30.0, 40.0], 0.95) == 40.0
+
+    def test_single_value_is_itself(self):
+        assert percentile([7.5], 0.95) == 7.5
+
+
+class TestCitationQuality:
+    """Citations must support what the answer asserts, not just exist."""
+
+    FACTS = [{"id": "cap", "any_of": ["$250"]}]
+
+    def test_cited_source_with_the_fact_is_precise_and_complete(self):
+        quality = citation_quality(
+            "The hotel cap is $250 per night [Source 1].",
+            ["Hotels are capped at $250 per night in tier 1 cities."],
+            self.FACTS,
+        )
+        assert (quality.precision, quality.recall) == (1.0, 1.0)
+        assert quality.asserted_facts == 1
+
+    def test_cited_source_without_the_fact_earns_nothing(self):
+        # groundedness was 1.0 here: the marker resolved to a real source that
+        # said something unrelated.
+        quality = citation_quality(
+            "The hotel cap is $250 per night [Source 1].",
+            ["Flights under six hours are booked in economy class."],
+            self.FACTS,
+        )
+        assert (quality.precision, quality.recall) == (0.0, 0.0)
+
+    def test_answer_without_citations_precision_zero(self):
+        quality = citation_quality("The hotel cap is $250 per night.", [], self.FACTS)
+        assert (quality.precision, quality.recall) == (0.0, 0.0)
+
+    def test_refusal_has_no_applicable_citation_score(self):
+        quality = citation_quality(
+            "The provided documents do not contain a pension contribution rate.",
+            ["Hotels are capped at $250 per night."],
+            self.FACTS,
+        )
+        assert quality.precision is None and quality.recall is None
+
+    def test_partial_fact_coverage_is_reflected_in_recall(self):
+        facts = [{"id": "cap", "any_of": ["$250"]}, {"id": "approval", "any_of": ["VP approval"]}]
+        quality = citation_quality(
+            "The cap is $250 and needs VP approval [Source 1].",
+            ["Hotels are capped at $250 per night."],
+            facts,
+        )
+        assert quality.precision == 1.0
+        assert quality.recall == 0.5
+
+
 class TestFactMatching:
     def test_numeric_fact_does_not_match_longer_number(self):
         # The old substring check scored "5" as present in "25" and "2025".
         assert not fact_present(["5"], "Employees may carry 25 days")
         assert not fact_present(["20"], "Revenue grew in 2025")
+
+    def test_markdown_emphasis_does_not_hide_a_fact(self):
+        # The generator bolds numbers; "**three** environments" is the fact
+        # "three environments" and used to score as missing.
+        assert fact_present(["three environments"], "runs **three** environments")
+        assert fact_present(["three environments"], "runs *three* environments")
+
+    def test_hyphenated_compound_matches_the_open_form(self):
+        assert fact_present(["20 annual leave days"], "20 annual-leave days")
+        assert fact_present(["annual leave days"], "annual‑leave days")
 
     def test_numeric_fact_matches_whole_number(self):
         assert fact_present(["5"], "Employees may carry 5 days")
@@ -195,6 +280,7 @@ class TestTrajectory:
             "tool_precision": 1.0,
             "tool_recall": 1.0,
             "tool_f1": 1.0,
+            "exact_match": 1.0,
             "unnecessary_tools": 0,
             "missing_tools": 0,
         }
@@ -207,6 +293,11 @@ class TestTrajectory:
 
     def test_missing_tool(self):
         scores = trajectory_scores([], ["graphrag", "enterprise_rag"])
-        assert scores["tool_precision"] == 1.0
         assert scores["tool_recall"] == 0.0
         assert scores["missing_tools"] == 2
+
+    def test_exact_plan_match_requires_the_same_tool_set(self):
+        assert trajectory_scores(["enterprise_rag"], ["enterprise_rag"])["exact_match"] == 1.0
+        assert trajectory_scores(["enterprise_rag", "sql"], ["enterprise_rag"])["exact_match"] == 0.0
+        assert trajectory_scores(["sql", "enterprise_rag"],
+                                 ["enterprise_rag", "sql"])["exact_match"] == 1.0

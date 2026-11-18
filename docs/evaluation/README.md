@@ -11,11 +11,12 @@ There is no single model-agnostic end-to-end score:
 
 | Layer | Depends on | Reported as |
 |---|---|---|
-| Document retrieval | embedding model, reranker, chunking | `precision_at_K`, `recall_at_K`, `mrr`, `ndcg_at_K` |
+| Document retrieval | embedding model, reranker, chunking | `precision_at_K`, `recall_at_K`, `hit_at_1`, `hit_at_3`, `mrr`, `ndcg_at_K` |
 | Chunk retrieval | same stack, finer grain | `chunk_precision_at_K`, `chunk_recall_at_K`, `chunk_mrr`, `chunk_ndcg_at_K` |
 | Answer quality | generation LLM | `answer_correctness`, `claim_faithfulness`, `groundedness`, `citation_coverage` |
 | Abstention | generation LLM | `refusal_correctness`, `false_refusal_rate` |
-| Agent decisions | planner/classifier | `tool_correctness`, `tool_precision`, `tool_f1` |
+| Agent decisions | planner/classifier | `tool_correctness`, `tool_precision`, `tool_f1`, `exact_plan_match` |
+| Operations | the stack itself | `latency_ms`, `retrieval_latency_ms_mean/p95`, `generation_latency_ms_mean`, `token_cost` |
 
 The **dataset and scoring code** are model-agnostic: the same questions, gold
 labels, and formulas apply to every stack. A **model sweep** is a separate run
@@ -57,6 +58,7 @@ score above 1.0.
 | Precision@K | relevant retrieved in top K / K |
 | Recall@K (documents) | relevant documents retrieved / gold documents |
 | Recall@K (chunks) | gold quotes present in top K chunks / gold quotes |
+| Hit@K | 1 when a relevant document is in the top K, else 0 (averaged over questions) |
 | MRR | mean of 1/rank(first relevant hit) |
 | nDCG@K | graded DCG@K / ideal DCG, one credit per gold quote at the rank of its first covering chunk |
 
@@ -69,6 +71,8 @@ score above 1.0.
 | `answer_relevancy` | content-word overlap between question and answer |
 | `groundedness` | share of answers with at least one citation that resolves to a retrieved source |
 | `citation_coverage` | share of required facts present in the cited chunks |
+| `citation_precision` | share of cited sources that contain a fact the answer actually asserts |
+| `citation_recall` | share of asserted facts that appear in some cited source |
 | `potential_hallucination_rate` | answers asserting a required fact absent from all retrieved context |
 | `refusal_correctness` | unanswerable questions correctly declined (paraphrase-aware refusal patterns, not exact phrases) |
 | `false_refusal_rate` | answerable questions incorrectly declined |
@@ -87,8 +91,21 @@ Refusal detection uses the phrasings the model really produces (for example
 "the provided evidence does not contain …", "not documented", "cannot
 confirm"); an empty answer counts as a refusal.
 
+`citation_precision` and `citation_recall` answer a question `groundedness` and
+`citation_coverage` cannot: does the cited source support what the answer says?
+An answer that cites a real but irrelevant source scored `groundedness` 1.0 and
+`citation_coverage` 0 (or vice versa) under the old checks. Both are `None` for
+an answer that asserts no gold fact, so a correct refusal is not scored as a
+citation failure.
+
 The optional LLM judge is reported as `judge_faithfulness` and **never replaces**
 the deterministic score. The merge gate uses deterministic checks only.
+
+`token_cost` is the run's prompt + completion tokens for **answer generation**,
+taken from the provider's `usage` block (one benchmark run costs roughly 40 k
+tokens on the pinned stack). The trajectory planner's own calls are separate and
+not included. It is reported only when every generation reported usage; a
+provider that stays silent yields no `token_cost` rather than an estimate.
 
 ## Dataset
 
@@ -138,12 +155,30 @@ hash, metrics, per-question details, and latency.
 cd backend
 python scripts/eval_gate.py                  # compare only
 python scripts/eval_gate.py --update-baseline  # accept current run (pinned stack)
+python scripts/eval_gate.py --repeats 3      # run three times, gate the average
 python scripts/eval_gate.py --metrics-file run.json  # gate a recorded payload
+python scripts/eval_gate.py --metrics-file a.json --metrics-file b.json  # average records
 ```
 
 `--metrics-file` replays a payload shaped like the baseline (`metrics` plus
 `dataset_hash` and `config_fingerprint`), so the gate itself is exercised in CI
 without Postgres, Qdrant, or a model. It never writes the baseline.
+
+### Repeat and average
+
+Answer and tool metrics move by up to ~0.05 between identical runs on the pinned
+stack — wider than their tolerances, so a single run can fail the gate on noise
+or hide a regression inside the same swing. `--repeats N` executes the benchmark
+N times and gates the mean of the numeric metrics; passing `--metrics-file`
+more than once averages recorded runs the same way. Runs whose population
+counts, dataset hash, or config fingerprint differ are refused rather than
+averaged, because they did not score the same questions.
+
+Gated metrics are the ones stable enough to separate signal from noise:
+retrieval (including `hit_at_1`/`hit_at_3`), answer correctness, faithfulness,
+citation coverage, abstention, and tool correctness. `citation_precision`,
+`citation_recall`, `exact_plan_match`, latency, and `token_cost` are recorded in
+the baseline and printed, but deliberately not gated.
 
 
 The gate fails when:
@@ -153,7 +188,9 @@ The gate fails when:
 - a higher-is-worse metric rises beyond its tolerance,
 - an absolute safety floor is missed,
 - any required population is empty,
-- the dataset hash or config fingerprint no longer matches the baseline.
+- the dataset hash or config fingerprint no longer matches the baseline,
+- the metrics payload reports a different `schema_version` than the gate
+  expects, or the baseline was recorded under another one.
 
 The baseline is only written with `--update-baseline`. It lives in
 `backend/tests/evaluation/baseline.json` and must be regenerated on the pinned

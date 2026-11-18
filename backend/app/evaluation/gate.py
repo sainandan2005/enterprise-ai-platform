@@ -16,9 +16,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app.evaluation.metrics import SCHEMA_VERSION
+
 # Allowed drop (or rise, for higher-is-worse metrics) before failing.
+# Only metrics that are stable enough to distinguish signal from noise are
+# gated. hit_at_1/3 are deterministic given the index, so they gate; the answer-
+# derived additions (citation_precision/recall, exact_plan_match) and the
+# operational ones (latency, token_cost) are reported and recorded in the
+# baseline but not gated, because a 0.05 swing there is normal run-to-run noise.
 POLICY: dict[str, float] = {
     "recall_at_8": 0.03,
+    "hit_at_1": 0.03,
+    "hit_at_3": 0.03,
     "mrr": 0.03,
     "ndcg_at_8": 0.03,
     "chunk_recall_at_8": 0.03,
@@ -92,6 +101,77 @@ def compare_metrics(current: dict, baseline: dict) -> list[str]:
     return failures
 
 
+def check_schema(current: dict, baseline: dict) -> list[str]:
+    """Refuse to compare payloads of different shapes.
+
+    Only gated metrics are compared by value, so without this check a baseline
+    recorded before a metric existed would keep passing while the new metric
+    went unmeasured.
+    """
+    failures = []
+    version = current.get("schema_version")
+    if version != SCHEMA_VERSION:
+        failures.append(
+            f"  schema_version: run reports {version!r}, this gate expects {SCHEMA_VERSION}"
+        )
+    base_version = baseline.get("schema_version")
+    if base_version != version:
+        failures.append(
+            f"  schema_version: baseline recorded under {base_version!r}, "
+            f"run under {version!r}; regenerate the baseline with --update-baseline"
+        )
+    return failures
+
+
+def _average_value(values: list) -> object:
+    """Mean of one metric across runs, keeping counts integral.
+
+    Recurses into the nested ``per_stratum`` block, whose entries are dicts.
+    """
+    if all(isinstance(value, dict) for value in values):
+        keys = set(values[0])
+        return {key: _average_value([value[key] for value in values])
+                for key in keys}
+    if all(isinstance(value, bool) for value in values):
+        return values[0]
+    if all(isinstance(value, int) for value in values):
+        return int(round(sum(values) / len(values)))
+    if all(isinstance(value, (int, float)) for value in values):
+        return round(sum(values) / len(values), 4)
+    if all(value == values[0] for value in values):
+        return values[0]
+    raise ValueError(f"run values disagree and cannot be averaged: {values!r}")
+
+
+def average_runs(runs: list[dict]) -> dict:
+    """Average repeated runs so noise stops looking like a regression.
+
+    Answer and tool metrics move by up to ~0.05 between identical runs on the
+    pinned stack, which is wider than their tolerances. Averaging N runs shrinks
+    that spread; population counts must match, because averaging two runs that
+    scored different questions would be meaningless.
+    """
+    if not runs:
+        raise ValueError("average_runs needs at least one run")
+    if len(runs) == 1:
+        return dict(runs[0])
+
+    for key in REQUIRED_POPULATIONS:
+        counts = {run.get(key) for run in runs}
+        if len(counts) > 1:
+            raise ValueError(
+                f"{key} differs across runs ({sorted(counts)}); "
+                "only comparable runs can be averaged"
+            )
+
+    keys = set(runs[0])
+    for run in runs[1:]:
+        if set(run) != keys:
+            raise ValueError("runs must report the same metric keys to be averaged")
+
+    return {key: _average_value([run[key] for run in runs]) for key in keys}
+
+
 def check_populations(metrics: dict) -> list[str]:
     failures = []
     for key in REQUIRED_POPULATIONS:
@@ -128,8 +208,11 @@ def check_compatibility(config: dict, baseline: dict) -> list[str]:
     return failures
 
 
-def baseline_document(metrics: dict, config: dict, created_at: str) -> dict:
+def baseline_document(metrics: dict, config: dict, created_at: str,
+                      repeats: int = 1) -> dict:
     return {
+        "schema_version": metrics.get("schema_version"),
+        "repeats": repeats,
         "dataset_version": config.get("dataset_version"),
         "dataset_hash": config.get("dataset_hash"),
         "config_fingerprint": config.get("config_fingerprint"),

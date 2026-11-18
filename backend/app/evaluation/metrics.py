@@ -24,6 +24,11 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
+# Shape of the metrics payload. Bumped when a metric is added, renamed, or
+# redefined, so a baseline recorded under an older shape is refused instead of
+# compared key-by-key (a renamed metric used to look like a missing one).
+SCHEMA_VERSION = 2
+
 # Citation markers come back from the generator in several forms: ASCII
 # ``[Source 1]``, fullwidth ``【Source 1】``, and with narrow no-break spaces
 # around the number. All are the same citation; matching only one form made
@@ -32,6 +37,10 @@ _CITATION_RE = re.compile(r"[\[【]\s*source\s*(\d+)\s*[\]】]", re.IGNORECASE)
 _WHITESPACE_RE = re.compile(r"\s+")
 _NUMERIC_FACT_RE = re.compile(r"^[\d.,%$]+$")
 _SPACE_BEFORE_PERCENT_RE = re.compile(r"\s+%")
+# Markdown emphasis the generator adds (**three**, `code`). Left in place, it
+# split "**three** environments" from the gold "three environments" and scored
+# a correct answer as missing the fact.
+_MARKDOWN_RE = re.compile(r"[*`]|__")
 # Hyphen/dash variants the generator mixes in (e.g. "full‑time" with U+2011).
 _DASH_TABLE = str.maketrans({dash: "-" for dash in "\u2010\u2011\u2012\u2013\u2014\u2212"})
 
@@ -59,6 +68,26 @@ def recall_at_k(retrieved: Sequence[str], relevant: set[str], k: int) -> float:
         return 0.0
     hits = sum(1 for item in retrieved[:k] if item in relevant)
     return hits / len(relevant)
+
+
+def hit_at_k(retrieved: Sequence[str], relevant: set[str], k: int) -> float:
+    """1.0 when at least one relevant item is in the top ``k``, else 0.0.
+
+    Recall@K answers "how much of the gold set did we find"; hit@K answers
+    "did the user get anything useful at rank 1 / 3". The second question is the
+    one a reader of the first result actually asks, and the old suite could not
+    report it at all.
+    """
+    return 1.0 if any(item in relevant for item in retrieved[:k]) else 0.0
+
+
+def percentile(values: Sequence[float], fraction: float) -> float:
+    """Nearest-rank percentile of ``values`` (0.95 -> p95)."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(fraction * len(ordered)) - 1))
+    return ordered[index]
 
 
 def reciprocal_rank(retrieved: Sequence[str], relevant: set[str]) -> float:
@@ -99,13 +128,19 @@ def normalize(text: str) -> str:
     """Fold text so labels and answers compare on content, not typography.
 
     Lowercases, unifies dash variants, applies NFKC (narrow no-break spaces,
-    fullwidth digits/letters), collapses whitespace, and drops the space before
-    a percent sign. Without this, a gold fact of ``"4%"`` did not match an
-    answer saying ``"4 %"``, and ``"full-time"`` did not match ``"full‑time"``.
+    fullwidth digits/letters), strips markdown emphasis, treats hyphen and space
+    as the same separator, collapses whitespace, and drops the space before a
+    percent sign. Without this, a gold fact of ``"4%"`` did not match an answer
+    saying ``"4 %"``, ``"full-time"`` did not match ``"full‑time"``, and
+    ``"three environments"`` did not match ``"**three** environments"``.
     """
     lowered = (text or "").lower().translate(_DASH_TABLE)
     folded = unicodedata.normalize("NFKC", lowered)
-    collapsed = _WHITESPACE_RE.sub(" ", folded).strip()
+    unemphasised = _MARKDOWN_RE.sub("", folded)
+    # A hyphenated compound and its open form are the same claim: the gold
+    # "20 annual leave days" must match "20 annual-leave days".
+    dehyphenated = unemphasised.replace("-", " ")
+    collapsed = _WHITESPACE_RE.sub(" ", dehyphenated).strip()
     return _SPACE_BEFORE_PERCENT_RE.sub("%", collapsed)
 
 
@@ -252,6 +287,56 @@ def citation_report(answer: str, source_count: int) -> CitationReport:
     )
 
 
+@dataclass(frozen=True)
+class CitationQuality:
+    precision: float | None
+    recall: float | None
+    asserted_facts: int
+    cited_facts: int
+    cited_sources: int
+    supporting_sources: int
+
+
+def citation_quality(
+    answer: str,
+    cited_texts: Sequence[str],
+    required_facts: Sequence[dict],
+) -> CitationQuality:
+    """Did the citations support the facts the answer actually asserts?
+
+    ``groundedness`` only asks whether a marker resolved to a retrieved source,
+    and ``citation_coverage`` asks whether the cited text contains the gold
+    facts whether or not the answer asserted them. Neither catches an answer
+    that cites a source which says something else.
+
+    * precision = share of cited sources that contain at least one asserted fact
+    * recall    = share of asserted facts that appear in some cited source
+
+    Both are ``None`` when the answer asserts no gold fact (nothing to support),
+    which keeps citations to a refusal from scoring as a citation failure.
+    """
+    asserted = [fact for fact in required_facts
+                if fact.get("any_of") and fact_present(fact["any_of"], answer)]
+    if not asserted:
+        return CitationQuality(None, None, 0, 0, 0, 0)
+
+    sources = dedupe([text for text in cited_texts if text and text.strip()])
+    supporting = [text for text in sources
+                  if any(fact_present(fact["any_of"], text) for fact in asserted)]
+    cited_facts = [fact for fact in asserted
+                   if any(fact_present(fact["any_of"], text) for text in sources)]
+
+    precision = round(len(supporting) / len(sources), 4) if sources else 0.0
+    return CitationQuality(
+        precision=precision,
+        recall=round(len(cited_facts) / len(asserted), 4),
+        asserted_facts=len(asserted),
+        cited_facts=len(cited_facts),
+        cited_sources=len(sources),
+        supporting_sources=len(supporting),
+    )
+
+
 def abstention_outcome(answerable: bool, refused: bool) -> str:
     """Classify the answer/abstention decision for one question."""
     if answerable:
@@ -277,6 +362,7 @@ def trajectory_scores(
         "tool_precision": round(precision, 4),
         "tool_recall": round(recall, 4),
         "tool_f1": round(f1, 4),
+        "exact_match": 1.0 if planned == expected else 0.0,
         "unnecessary_tools": len(unnecessary),
         "missing_tools": len(missing),
     }

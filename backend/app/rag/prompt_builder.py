@@ -10,6 +10,10 @@ Guidelines:
 - Answer using the supplied evidence context whenever available.
 - Cite supporting evidence inline using [Source N] references.
 - If the context does not contain the answer, say so explicitly — never invent facts.
+- Answer the item that was actually asked about. When a question names a
+  specific plan, policy, or figure, evidence about a related or similarly named
+  item is not an answer to it; say the information is not available instead.
+  (A 401(k) match is not a pension plan, a hotel cap is not a flight cap.)
 - Prefer authoritative structured data (SQL results, graph results) over narrative text.
 - Be concise, professional, and precise."""
 

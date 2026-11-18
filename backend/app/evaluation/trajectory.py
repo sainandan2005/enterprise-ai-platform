@@ -47,6 +47,7 @@ class TrajectoryResult:
     missing_tools: int
     tool_precision: float = 0.0
     tool_f1: float = 0.0
+    exact_plan_match: float = 0.0
 
 
 @dataclass
@@ -55,6 +56,7 @@ class TrajectoryReport:
     tool_correctness_avg: float = 0.0
     tool_precision_avg: float = 0.0
     tool_f1_avg: float = 0.0
+    exact_plan_match_rate: float = 0.0
     avg_tools_per_query: float = 0.0
     fr028_violation_rate: float = 0.0   # share of queries with any unnecessary tool
 
@@ -63,6 +65,7 @@ class TrajectoryReport:
             "tool_correctness": self.tool_correctness_avg,
             "tool_precision": self.tool_precision_avg,
             "tool_f1": self.tool_f1_avg,
+            "exact_plan_match": self.exact_plan_match_rate,
             "avg_tools_per_query": self.avg_tools_per_query,
             "fr028_unnecessary_tool_rate": self.fr028_violation_rate,
         }
@@ -79,7 +82,8 @@ async def evaluate_trajectory(
     """
     report = TrajectoryReport()
     counters = {
-        "correct": [], "precision": [], "f1": [], "tools": 0, "violations": 0,
+        "correct": [], "precision": [], "f1": [], "exact": [],
+        "tools": 0, "violations": 0,
     }
 
     async def _run() -> None:
@@ -106,6 +110,7 @@ async def evaluate_trajectory(
             counters["correct"].append(scores["tool_recall"])
             counters["precision"].append(scores["tool_precision"])
             counters["f1"].append(scores["tool_f1"])
+            counters["exact"].append(scores["exact_match"])
             counters["tools"] += len(planned)
 
             report.results.append(TrajectoryResult(
@@ -118,6 +123,7 @@ async def evaluate_trajectory(
                 missing_tools=scores["missing_tools"],
                 tool_precision=scores["tool_precision"],
                 tool_f1=scores["tool_f1"],
+                exact_plan_match=scores["exact_match"],
             ))
 
     await _run()
@@ -126,6 +132,7 @@ async def evaluate_trajectory(
     report.tool_correctness_avg = round(sum(counters["correct"]) / n, 4)
     report.tool_precision_avg = round(sum(counters["precision"]) / n, 4)
     report.tool_f1_avg = round(sum(counters["f1"]) / n, 4)
+    report.exact_plan_match_rate = round(sum(counters["exact"]) / n, 4)
     report.avg_tools_per_query = round(counters["tools"] / n, 3)
     report.fr028_violation_rate = round(counters["violations"] / n, 4)
     return report
