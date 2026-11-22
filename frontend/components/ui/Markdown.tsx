@@ -78,13 +78,13 @@ export function Markdown({ content, citations, className = "" }: MarkdownProps) 
     th: ({ children, style }) => (
       <th
         style={style}
-        className="border-b border-hairline px-3 py-1.5 align-top font-medium text-ink"
+        className="border-b border-hairline px-2.5 py-1.5 align-top font-medium text-ink"
       >
         {children}
       </th>
     ),
     td: ({ children, style }) => (
-      <td style={style} className="border-b border-hairline px-3 py-1.5 align-top text-body">
+      <td style={style} className="border-b border-hairline px-2.5 py-1.5 align-top text-body">
         {children}
       </td>
     ),

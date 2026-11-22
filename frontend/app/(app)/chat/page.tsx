@@ -349,10 +349,12 @@ export default function ChatPage() {
                 >
                   <div
                     className={[
-                      "max-w-[80%] rounded-md px-4 py-3",
+                      // Answers carry tables and code; a narrower bubble clips
+                      // them, so only user prompts stay at the tighter width.
                       message.role === "user"
-                        ? "whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
-                        : "bg-canvas-soft text-ink shadow-level-1",
+                        ? "max-w-[80%] whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
+                        : "max-w-[94%] bg-canvas-soft text-ink shadow-level-1",
+                      "rounded-md px-4 py-3",
                     ].join(" ")}
                   >
                     {message.role === "user" ? (
