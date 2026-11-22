@@ -39,6 +39,31 @@ interface StreamFrame {
   done?: boolean;
 }
 
+const CITATION_MARKER = /[\[【][\s\u00a0\u202f]*source[\s\u00a0\u202f]*(\d+)[\s\u00a0\u202f]*[\]】]/gi;
+
+/**
+ * Sources the answer actually points at, one chip per document.
+ *
+ * `citations` is everything retrieval returned for the turn, so rendering it
+ * whole lists documents the answer never used and repeats a document once per
+ * chunk (three chips reading "Sainandan's Resume"). Only markers in the text
+ * count here, and later chunks fold into the document already listed.
+ */
+function citedSources(content: string, citations?: Citation[]): Citation[] {
+  if (!citations?.length || !content) return [];
+  const seen = new Set<string>();
+  const cited: Citation[] = [];
+  for (const match of content.matchAll(CITATION_MARKER)) {
+    const citation = citations[Number(match[1]) - 1];
+    if (!citation) continue;
+    const key = String(citation.document_id ?? citation.source ?? citation.title ?? match[1]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cited.push(citation);
+  }
+  return cited;
+}
+
 function extractText(frame: StreamFrame): string {
   // Only extract displayable text from delta/token/content frames.
   // Ignore meta, done, and error frames – these are handled separately.
@@ -340,42 +365,45 @@ export default function ChatPage() {
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={
-                    message.role === "user" ? "flex justify-end" : "flex justify-start"
-                  }
-                >
+              {messages.map((message) => {
+                const cited = citedSources(message.content, message.citations);
+                return (
                   <div
-                    className={[
-                      // Answers carry tables and code; a narrower bubble clips
-                      // them, so only user prompts stay at the tighter width.
-                      message.role === "user"
-                        ? "max-w-[80%] whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
-                        : "max-w-[94%] bg-canvas-soft text-ink shadow-level-1",
-                      "rounded-md px-4 py-3",
-                    ].join(" ")}
+                    key={message.id}
+                    className={
+                      message.role === "user" ? "flex justify-end" : "flex justify-start"
+                    }
                   >
-                    {message.role === "user" ? (
-                      message.content
-                    ) : message.content ? (
-                      <Markdown content={message.content} citations={message.citations} />
-                    ) : streaming ? (
-                      <p>…</p>
-                    ) : null}
-                    {message.role === "assistant" && message.citations && message.citations.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {message.citations.slice(0, 4).map((citation, index) => (
-                          <Badge key={`${message.id}-${index}`} tone="info">
-                            {citation.title ?? citation.source ?? `Source ${index + 1}`}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
+                    <div
+                      className={[
+                        // Answers carry tables and code; a narrower bubble clips
+                        // them, so only user prompts stay at the tighter width.
+                        message.role === "user"
+                          ? "max-w-[80%] whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
+                          : "max-w-[94%] bg-canvas-soft text-ink shadow-level-1",
+                        "rounded-md px-4 py-3",
+                      ].join(" ")}
+                    >
+                      {message.role === "user" ? (
+                        message.content
+                      ) : message.content ? (
+                        <Markdown content={message.content} citations={message.citations} />
+                      ) : streaming ? (
+                        <p>…</p>
+                      ) : null}
+                      {cited.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {cited.map((citation, index) => (
+                            <Badge key={`${message.id}-${index}`} tone="info">
+                              {citation.title ?? citation.source ?? `Source ${index + 1}`}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           {error && (
