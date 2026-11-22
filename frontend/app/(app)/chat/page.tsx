@@ -18,8 +18,10 @@ import { Markdown } from "@/components/ui/Markdown";
 /**
  * /(app)/chat — streaming chat surface.
  *
- * Layout: conversation list (left), message thread (center), citations panel
- * (right). The thread streams token-by-token from POST /chat/stream; when the
+ * Layout: conversation list (left, collapsible), message thread (always shown),
+ * sources panel (right, collapsible and closed by default; splits what the
+ * answer cited from the rest of the retrieval set). The thread streams
+ * token-by-token from POST /chat/stream; when the
  * stream ends we collect any citation payload the backend attached (either as
  * a trailing `citations` SSE/NDJSON event or a `meta` frame).
  *
@@ -41,6 +43,12 @@ interface StreamFrame {
 
 const CITATION_MARKER = /[\[【][\s\u00a0\u202f]*source[\s\u00a0\u202f]*(\d+)[\s\u00a0\u202f]*[\]】]/gi;
 
+function citationKey(citation: Citation): string {
+  return String(
+    citation.document_id ?? citation.source ?? citation.title ?? citation.chunk_id ?? "unknown",
+  );
+}
+
 /**
  * Sources the answer actually points at, one chip per document.
  *
@@ -56,12 +64,78 @@ function citedSources(content: string, citations?: Citation[]): Citation[] {
   for (const match of content.matchAll(CITATION_MARKER)) {
     const citation = citations[Number(match[1]) - 1];
     if (!citation) continue;
-    const key = String(citation.document_id ?? citation.source ?? citation.title ?? match[1]);
+    const key = citationKey(citation);
     if (seen.has(key)) continue;
     seen.add(key);
     cited.push(citation);
   }
   return cited;
+}
+
+/** One entry per document, keeping its best-scoring chunk. */
+function uniqueDocuments(citations: Citation[]): Citation[] {
+  const byDocument = new Map<string, Citation>();
+  for (const citation of citations) {
+    const key = citationKey(citation);
+    const current = byDocument.get(key);
+    if (!current || Number(citation.score ?? 0) > Number(current.score ?? 0)) {
+      byDocument.set(key, citation);
+    }
+  }
+  return [...byDocument.values()];
+}
+
+function SourceList({
+  label,
+  citations,
+  hint,
+  muted = false,
+}: {
+  label: string;
+  citations: Citation[];
+  hint: string;
+  muted?: boolean;
+}) {
+  return (
+    <section>
+      <p className="eyebrow pb-2">{label}</p>
+      {citations.length === 0 ? (
+        <p className="text-xs leading-4 text-mute">{hint}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {citations.map((citation, index) => (
+            <li
+              key={`${citationKey(citation)}-${index}`}
+              className={[
+                "rounded-md p-3",
+                muted ? "border border-hairline" : "bg-canvas-soft shadow-level-1",
+              ].join(" ")}
+            >
+              <p className="text-sm leading-5 font-medium tracking-body-sm text-ink">
+                {citation.title ?? citation.source ?? `Source ${index + 1}`}
+              </p>
+              <p className="caption-mono mt-1">
+                {[
+                  citation.section,
+                  citation.page != null ? `p. ${citation.page}` : null,
+                  citation.score != null
+                    ? `score ${Number(citation.score).toFixed(2)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "reference"}
+              </p>
+              {citation.excerpt && (
+                <p className="mt-2 line-clamp-3 text-xs leading-4 text-body">
+                  {citation.excerpt}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function extractText(frame: StreamFrame): string {
@@ -137,6 +211,8 @@ export default function ChatPage() {
   const [citations, setCitations] = useState<Citation[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [showHistory, setShowHistory] = useState(true);
+  const [showCitations, setShowCitations] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -298,60 +374,104 @@ export default function ChatPage() {
     }
   }
 
+  // The panel splits what the answer leaned on from the rest of the retrieval
+  // set, and folds repeated chunks of one document into a single entry.
+  const lastAnswer = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant" && message.content);
+  const citedInAnswer = citedSources(lastAnswer?.content ?? "", citations);
+  const citedKeys = new Set(citedInAnswer.map(citationKey));
+  const retrievedOnly = uniqueDocuments(
+    citations.filter((citation) => !citedKeys.has(citationKey(citation))),
+  );
+
   return (
-    <div className="grid h-[calc(100vh-8rem)] grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)_300px]">
+    <div
+      className={[
+        "grid h-[calc(100vh-7rem)] grid-cols-1 gap-6 sm:h-[calc(100vh-8rem)]",
+        showCitations
+          ? showHistory
+            ? "lg:grid-cols-[240px_minmax(0,1fr)_300px]"
+            : "lg:grid-cols-[minmax(0,1fr)_300px]"
+          : showHistory
+            ? "lg:grid-cols-[240px_minmax(0,1fr)]"
+            : "lg:grid-cols-1",
+      ].join(" ")}
+    >
       {/* Conversation list */}
-      <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
-        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
-          <span className="eyebrow">History</span>
-          <Button variant="secondary-sm" onClick={startNewChat}>
-            New
-          </Button>
-        </div>
-        <div className="h-full overflow-y-auto">
-          {conversations.length === 0 ? (
-            <p className="px-4 py-6 text-sm leading-5 tracking-body-sm text-mute">
-              No conversations yet.
-            </p>
-          ) : (
-            conversations.map((conversation) => (
-              <div
-                key={conversation.id}
-                className={[
-                  "group flex items-start justify-between gap-2 border-b border-hairline px-4 py-3",
-                  conversation.id === activeConversationId
-                    ? "bg-canvas-soft"
-                    : "hover:bg-canvas-soft",
-                ].join(" ")}
-              >
-                <button
-                  onClick={() => loadConversation(conversation.id)}
-                  className="min-w-0 flex-1 text-left"
+      {showHistory && (
+        <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
+          <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+            <span className="eyebrow">History</span>
+          </div>
+          <div className="h-full overflow-y-auto">
+            {conversations.length === 0 ? (
+              <p className="px-4 py-6 text-sm leading-5 tracking-body-sm text-mute">
+                No conversations yet.
+              </p>
+            ) : (
+              conversations.map((conversation) => (
+                <div
+                  key={conversation.id}
+                  className={[
+                    "group flex items-start justify-between gap-2 border-b border-hairline px-4 py-3",
+                    conversation.id === activeConversationId
+                      ? "bg-canvas-soft"
+                      : "hover:bg-canvas-soft",
+                  ].join(" ")}
                 >
-                  <p className="truncate text-sm leading-5 tracking-body-sm text-ink">
-                    {conversation.title || "Untitled conversation"}
-                  </p>
-                  <p className="caption-mono mt-0.5">
-                    {formatRelativeTime(conversation.updated_at ?? conversation.created_at)}
-                  </p>
-                </button>
-                <button
-                  aria-label="Delete conversation"
-                  onClick={() => handleDeleteConversation(conversation.id)}
-                  className="invisible text-mute hover:text-error group-hover:visible"
-                >
-                  ×
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      </Card>
+                  <button
+                    onClick={() => loadConversation(conversation.id)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="truncate text-sm leading-5 tracking-body-sm text-ink">
+                      {conversation.title || "Untitled conversation"}
+                    </p>
+                    <p className="caption-mono mt-0.5">
+                      {formatRelativeTime(conversation.updated_at ?? conversation.created_at)}
+                    </p>
+                  </button>
+                  <button
+                    aria-label="Delete conversation"
+                    onClick={() => handleDeleteConversation(conversation.id)}
+                    className="invisible text-mute hover:text-error group-hover:visible"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* Message thread */}
       <Card level={1} padded={false} className="flex min-w-0 flex-col overflow-hidden">
-        <div className="border-b border-hairline px-6 py-3">
-          <h1 className="display-sm">Ask the knowledge base.</h1>
+        <div className="flex items-center justify-between gap-3 border-b border-hairline px-6 py-3">
+          <h1 className="display-sm truncate">Ask the knowledge base.</h1>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="secondary-sm"
+              onClick={() => setShowHistory((open) => !open)}
+              className="hidden lg:inline-flex"
+              aria-expanded={showHistory}
+            >
+              {showHistory ? "Hide history" : "History"}
+            </Button>
+            <Button
+              variant="secondary-sm"
+              onClick={() => setShowCitations((open) => !open)}
+              className="hidden lg:inline-flex"
+              aria-expanded={showCitations}
+            >
+              {showCitations
+                ? "Hide sources"
+                : `Sources${citations.length ? ` · ${citations.length}` : ""}`}
+            </Button>
+            <Button variant="primary-sm" onClick={startNewChat}>
+              New
+            </Button>
+          </div>
         </div>
 
         <div ref={threadRef} className="flex-1 overflow-y-auto px-6 py-4">
@@ -430,48 +550,35 @@ export default function ChatPage() {
         </form>
       </Card>
 
-      {/* Citations panel */}
-      <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
-        <div className="border-b border-hairline px-4 py-3">
-          <span className="eyebrow">Citations</span>
-        </div>
-        <div className="h-full overflow-y-auto px-4 py-3">
-          {citations.length === 0 ? (
-            <p className="py-4 text-sm leading-5 tracking-body-sm text-mute">
-              Document references returned by the backend appear here.
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {citations.map((citation, index) => (
-                <li
-                  key={`${citation.chunk_id ?? citation.document_id ?? index}`}
-                  className="rounded-md bg-canvas-soft p-3 shadow-level-1"
-                >
-                  <p className="text-sm leading-5 font-medium tracking-body-sm text-ink">
-                    {citation.title ?? citation.source ?? `Source ${index + 1}`}
-                  </p>
-                  <p className="caption-mono mt-1">
-                    {[
-                      citation.section,
-                      citation.page != null ? `p. ${citation.page}` : null,
-                      citation.score != null
-                        ? `score ${Number(citation.score).toFixed(2)}`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || "reference"}
-                  </p>
-                  {citation.excerpt && (
-                    <p className="mt-2 line-clamp-3 text-xs leading-4 text-body">
-                      {citation.excerpt}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
+      {/* Sources panel: cited first, then the rest of the retrieval set */}
+      {showCitations && (
+        <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
+          <div className="border-b border-hairline px-4 py-3">
+            <span className="eyebrow">Sources</span>
+          </div>
+          <div className="h-full overflow-y-auto px-4 py-3">
+            {citations.length === 0 ? (
+              <p className="py-4 text-sm leading-5 tracking-body-sm text-mute">
+                Document references returned by the backend appear here.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-5">
+                <SourceList
+                  label={`Cited · ${citedInAnswer.length}`}
+                  citations={citedInAnswer}
+                  hint="The answer has not cited a source yet."
+                />
+                <SourceList
+                  label={`Retrieved · ${retrievedOnly.length}`}
+                  citations={retrievedOnly}
+                  hint="Nothing else was retrieved."
+                  muted
+                />
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

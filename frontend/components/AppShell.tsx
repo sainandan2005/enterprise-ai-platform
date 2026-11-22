@@ -9,10 +9,11 @@ import type { User } from "@/lib/types";
 /**
  * Authenticated app shell.
  *
- * - Left sidebar with ex-app-shell-row nav rows (active = primary left-edge
- *   indicator bar), mono eyebrows for section labels.
- * - 64px top nav-bar (canvas, hairline bottom border) with product name and
- *   the signed-in user + logout.
+ * - 64px top bar (canvas, hairline bottom border) holding the wordmark,
+ *   the workspace nav and the signed-in user + logout, so the full page width
+ *   goes to content instead of a permanent left rail.
+ * - Nav items sit flush in the bar; the active one is marked by a primary
+ *   underline against the bottom hairline.
  */
 
 const NAV_ITEMS = [
@@ -92,21 +93,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen">
-      {/* Sidebar */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-hairline bg-canvas">
-        <div className="flex h-16 items-center gap-2 border-b border-hairline px-6">
+    <div className="flex min-h-screen flex-col">
+      <header className="flex h-16 shrink-0 items-center gap-4 border-b border-hairline bg-canvas px-4 sm:px-6">
+        <Link href="/chat" className="flex shrink-0 items-center gap-2">
           {/* Wordmark: monochrome triangle + name */}
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
             <path d="M9 1.5 17 16.5H1L9 1.5Z" fill="#171717" />
           </svg>
-          <span className="text-sm leading-5 font-medium tracking-body-sm">
+          <span className="hidden text-sm leading-5 font-medium tracking-body-sm sm:block">
             Enterprise AI
           </span>
-        </div>
+        </Link>
 
-        <nav className="flex flex-col gap-1 px-3 py-4">
-          <p className="eyebrow px-3 pb-2">Workspace</p>
+        <nav
+          aria-label="Workspace"
+          className="flex min-w-0 items-stretch gap-1 overflow-x-auto"
+        >
           {NAV_ITEMS.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -114,52 +116,47 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex items-center gap-2 rounded-sm px-3 py-2",
+                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 h-16",
                   "text-sm leading-5 tracking-body-sm transition-colors",
                   active
-                    ? "bg-canvas-soft font-medium text-ink"
-                    : "text-body hover:bg-canvas-soft hover:text-ink",
+                    ? "font-medium text-ink"
+                    : "text-body hover:text-ink",
                 ].join(" ")}
               >
+                {item.icon}
+                {item.label}
                 {active && (
                   <span
                     aria-hidden
-                    className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-primary"
+                    className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary"
                   />
                 )}
-                {item.icon}
-                {item.label}
               </Link>
             );
           })}
         </nav>
 
-        <div className="mt-auto border-t border-hairline px-6 py-4">
-          <p className="caption-mono truncate">{user?.email ?? "—"}</p>
-          <p className="text-xs leading-4 text-mute">
-            {user?.role ?? user?.full_name ?? "Signed in"}
-          </p>
-        </div>
-      </aside>
-
-      {/* Main column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-end gap-3 border-b border-hairline bg-canvas px-6">
-          <span className="caption-mono mr-auto hidden sm:block">
-            api/v1
-          </span>
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          <div className="hidden text-right md:block">
+            <p className="caption-mono truncate">{user?.email ?? "—"}</p>
+            <p className="text-xs leading-4 text-mute">
+              {user?.role ?? user?.full_name ?? "Signed in"}
+            </p>
+          </div>
           <button
             onClick={handleLogout}
-            className="h-7 rounded-sm bg-canvas px-2 text-sm leading-5 font-medium tracking-body-sm text-ink shadow-level-1 transition-colors hover:bg-canvas-soft"
+            className="h-7 shrink-0 rounded-sm bg-canvas px-2 text-sm leading-5 font-medium tracking-body-sm text-ink shadow-level-1 transition-colors hover:bg-canvas-soft"
           >
             Log out
           </button>
-        </header>
-        <main className="min-w-0 flex-1 px-6 py-8">
-          <div className="mx-auto w-full max-w-page">{children}</div>
-        </main>
-      </div>
+        </div>
+      </header>
+
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <div className="mx-auto w-full max-w-page">{children}</div>
+      </main>
     </div>
   );
 }
