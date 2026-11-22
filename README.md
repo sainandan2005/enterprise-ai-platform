@@ -16,7 +16,7 @@ event-driven observability layer.**
 [![RDBMS](https://img.shields.io/badge/rdbms-PostgreSQL-316192?logo=postgresql)](https://www.postgresql.org)
 [![LLM](https://img.shields.io/badge/LLM-Groq-fb6b24)](https://groq.com)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
-[![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/anthropics/mcp)
+[![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
 [![Observability](https://img.shields.io/badge/observability-Prometheus%2B%20Grafana-orange)](https://prometheus.io)
 [![Containers](https://img.shields.io/badge/containers-Docker_&_Docker_Compose-blue)](https://docs.docker.com)
 [![Tests](https://img.shields.io/badge/tests-verified__via__CI-brightgreen)](../../actions/workflows/backend-ci.yml)
