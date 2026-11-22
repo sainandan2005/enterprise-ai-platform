@@ -13,7 +13,7 @@ import {
 } from "@/lib/api-client";
 import type { ChatMessage, Citation, Conversation } from "@/lib/types";
 import { formatRelativeTime } from "@/lib/format";
-import ReactMarkdown from "react-markdown";
+import { Markdown } from "@/components/ui/Markdown";
 
 /**
  * /(app)/chat — streaming chat surface.
@@ -208,7 +208,17 @@ export default function ChatPage() {
             setActiveConversationId(frame.conversation_id);
           }
           if (Array.isArray(frame.citations) && frame.citations.length > 0) {
-            setCitations(frame.citations);
+            const frameCitations = frame.citations as Citation[];
+            setCitations(frameCitations);
+            // Keep the message's own citations so its inline [Source N] chips
+            // resolve to the right document instead of the panel's latest run.
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === assistantMessage.id
+                  ? { ...message, citations: frameCitations }
+                  : message,
+              ),
+            );
           }
           continue;
         }
@@ -339,19 +349,19 @@ export default function ChatPage() {
                 >
                   <div
                     className={[
-                      "max-w-[80%] whitespace-pre-wrap rounded-md px-4 py-3",
+                      "max-w-[80%] rounded-md px-4 py-3",
                       message.role === "user"
-                        ? "bg-primary text-on-primary"
+                        ? "whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
                         : "bg-canvas-soft text-ink shadow-level-1",
                     ].join(" ")}
                   >
-                    <div className="prose prose-sm dark:prose-invert max-w-none text-sm leading-5 tracking-body-sm">
-                      {message.content ? (
-                        <ReactMarkdown>{message.content}</ReactMarkdown>
-                      ) : (
-                        streaming && message.role === "assistant" ? <p>…</p> : null
-                      )}
-                    </div>
+                    {message.role === "user" ? (
+                      message.content
+                    ) : message.content ? (
+                      <Markdown content={message.content} citations={message.citations} />
+                    ) : streaming ? (
+                      <p>…</p>
+                    ) : null}
                     {message.role === "assistant" && message.citations && message.citations.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1">
                         {message.citations.slice(0, 4).map((citation, index) => (
