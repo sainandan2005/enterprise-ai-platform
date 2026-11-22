@@ -31,7 +31,9 @@ import { formatDateTime, formatNumber, formatPercent, formatRelativeTime } from 
 const SUITES = ["retrieval-quality", "rag-benchmark", "latency", "custom"];
 const STRATEGIES = ["hybrid", "vector"];
 
-export function formatMetricValue(name: string, value: number): string {
+// Page-local helper: a page module may only export its default component and
+// route metadata, so this stays unexported (next build rejects extra exports).
+function formatMetricValue(name: string, value: number): string {
   if (
     name.endsWith("_questions") ||
     name.endsWith("_failures") ||
