@@ -304,26 +304,17 @@ Expected: combines both tools with one final answer.
 
 ## 📊 Evaluation metrics
 
-Two run-level fields matter: metadata summary and aggregate metrics.
+The platform measures retrieval, answer quality, abstention, and agent decisions (FR-038..FR-040).
+Every run stores its full configuration snapshot, dataset hash, metrics, and per-question details so strategies are comparable over time.
 
-**Recall/Precision/MRR/nDCG metrics** are computed on the retrieval pass. `expected_document_ids` in
-the evaluation dataset provide ground truth, and the platform merges retrieval results
-through `documents` on the retrieval call.
+- **Document retrieval (K=8)**: `Recall@8`, `Precision@8`, `Hit@1`, `Hit@3`, `MRR`, `nDCG@8` against expected documents.
+- **Chunk retrieval (K=8)**: `chunk_precision_at_8`, `chunk_recall_at_8`, `chunk_mrr`, `chunk_ndcg_at_8` based on verbatim quote coverage.
+- **Answer quality**: deterministic fact coverage (`answer_correctness`), context support (`claim_faithfulness`), inline citation presence (`groundedness`), and share of required facts cited (`citation_coverage`).
+- **Abstention safety**: `refusal_correctness` (1.0 on unanswerable questions) and `false_refusal_rate` (0.0 on answerable questions).
+- **Agent decisions**: `tool_correctness`, `tool_precision`, `tool_f1`, and `exact_plan_match` against per-question tool expectations.
 
-**Answer quality** is measured deterministically:
-- **Groundedness**: `1.0` if the final answer includes a citation (`[Source N]`), else `0.0`
-- **Citation coverage**: share of required facts supported by the chunks the answer actually cites
-- **Hallucination flagging** — true when a claim in the answer is not substantiated by retrieved evidence
-
-Results persist to PostgreSQL as `evaluation_runs` records, enabling trend comparison across retrieval strategies.
-
-Past ground truth state after latest audit:
-- Current dataset: `Recall@5 = 1.0`, `Precision@5 = 0.20`, `MRR = 1.0`, `nDCG@5 = 1.0`
-- Typical run latency: ~460–1100 ms depending on containers (`retrieval` + `reranker` contribution)
-- Observability surface: `/api/v1/metrics` scrapes counts of retrieval calls, retries, LLM tokens,
-
-**`Groundedness` in this system: **%
-Score = Number of retrievals was correct (per users) / number of retrievals = 1
+Results persist to PostgreSQL as `evaluation_runs` records, and regressions are gated via `scripts/eval_gate.py` against `backend/tests/evaluation/baseline.json`.
+See [`docs/evaluation/README.md`](docs/evaluation/README.md) for full formulas, population splits, and gate policies.
 
 ---
 
