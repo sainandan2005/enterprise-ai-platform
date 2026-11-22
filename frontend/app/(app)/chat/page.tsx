@@ -85,6 +85,53 @@ function uniqueDocuments(citations: Citation[]): Citation[] {
   return [...byDocument.values()];
 }
 
+/**
+ * Icon-only panel toggle, in the manner of the ChatGPT/Claude rail handles.
+ * The chevron points where the panel will go: a closed left panel points right
+ * to slide in, an open one points left to slide away, and the right panel
+ * mirrors that.
+ */
+function PanelToggle({
+  side,
+  open,
+  label,
+  onClick,
+}: {
+  side: "left" | "right";
+  open: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  const pointsRight = side === "right" ? open : !open;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={open}
+      aria-label={`${open ? "Hide" : "Show"} ${label}`}
+      title={`${open ? "Hide" : "Show"} ${label}`}
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill bg-canvas text-body shadow-level-1 transition-colors hover:bg-canvas-soft hover:text-ink"
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        aria-hidden
+        className={pointsRight ? "" : "rotate-180"}
+      >
+        <path
+          d="M6.5 3.5 11 8l-4.5 4.5"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 function SourceList({
   label,
   citations,
@@ -448,26 +495,26 @@ export default function ChatPage() {
       {/* Message thread */}
       <Card level={1} padded={false} className="flex min-w-0 flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-hairline px-6 py-3">
-          <h1 className="display-sm truncate">Ask the knowledge base.</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hidden lg:block">
+              <PanelToggle
+                side="left"
+                open={showHistory}
+                label="history"
+                onClick={() => setShowHistory((open) => !open)}
+              />
+            </span>
+            <h1 className="display-sm truncate">Ask the knowledge base.</h1>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="secondary-sm"
-              onClick={() => setShowHistory((open) => !open)}
-              className="hidden lg:inline-flex"
-              aria-expanded={showHistory}
-            >
-              {showHistory ? "Hide history" : "History"}
-            </Button>
-            <Button
-              variant="secondary-sm"
-              onClick={() => setShowCitations((open) => !open)}
-              className="hidden lg:inline-flex"
-              aria-expanded={showCitations}
-            >
-              {showCitations
-                ? "Hide sources"
-                : `Sources${citations.length ? ` · ${citations.length}` : ""}`}
-            </Button>
+            <span className="hidden lg:block">
+              <PanelToggle
+                side="right"
+                open={showCitations}
+                label="sources"
+                onClick={() => setShowCitations((open) => !open)}
+              />
+            </span>
             <Button variant="primary-sm" onClick={startNewChat}>
               New
             </Button>
