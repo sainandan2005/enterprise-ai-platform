@@ -90,3 +90,54 @@ Seed accounts use `SEED_DEFAULT_PASSWORD` + `-<role>` suffixes (e.g.
 `...-administrator`). The variable must be set in `.env`; there is no usable
 default. Seed re-runs heal stale passwords to the current scheme instead of
 skipping existing users.
+
+## The chat surface is one framed workspace, not three cards
+
+`frontend/app/(app)/chat/page.tsx` renders the chat as a single frame — tinted
+history pane on the left, white thread in the middle, tinted sources pane on the
+right — with flat panes divided by hairline borders. It is deliberately *not*
+three separate cards: chat is a reading surface, and only the user's turn is a
+distinct object.
+
+Consequences a reader should not be surprised by:
+
+- **Answers carry no bubble and no shadow.** Model output renders as Markdown
+  (GFM tables, lists, code, inline emphasis) directly on the canvas, and citation
+  markers become superscript chips. Tables and code need the full column width,
+  so the assistant side is never width-constrained; only user prompts are capped
+  (85%) and styled as soft bubbles.
+- **Both side panels are collapsible and each owns its toggle.** The chevron sits
+  in the pane's own header (`PanelToggle` in the page module) and points the way
+  the pane will move — left-pane chevron points left when open, right-pane
+  chevron points right. The matching *expand* chevron is rendered in the thread
+  header only while that pane is hidden, so there are never two controls for the
+  same panel on screen.
+- **Panels are hidden below `lg`.** The thread and composer work at 390 px
+  without horizontal overflow; history and sources are desktop-only affordances,
+  and a "New chat" button appears in the thread header at those sizes.
+- Layout values come from `frontend/DESIGN.md` (canvas, hairline, radius and
+  shadow levels). The one hard-coded value is the `#171717` empty-state mark,
+  matching the wordmark in `AppShell`.
+
+## The chat UI derives "cited" sources from the answer text
+
+The sources panel does not list everything retrieval returned. It splits them:
+**Cited** are the documents the answer's own markers point at; **Retrieved** are
+the rest of the retrieval set. Both are deduplicated per document, keeping that
+document's highest-scoring chunk, and both are labelled by document title.
+
+That split is computed in the browser, not returned by the API:
+
+```ts
+const CITATION_MARKER = /[\[【][\s\u00a0\u202f]*source[\s\u00a0\u202f]*(\d+)[\s\u00a0\u202f]*[\]】]/gi;
+```
+
+The generator emits `[Source N]` and `【Source N】` (fullwidth, with optional
+inner whitespace, including narrow no-break space), so the frontend parses the
+same marker forms the backend's `_CITATION_RE` accepts.
+`POST /api/v1/chat/stream` is unchanged and no extra field was added, which also
+means answers stored before this change still render. The trade-off is
+duplication: **changing the citation format means changing
+`frontend/app/(app)/chat/page.tsx` in the same commit as the prompt or
+`app/evaluation/metrics.py`**, or the chips and the cited/retrieved split go
+empty while the backend still scores citations correctly.
