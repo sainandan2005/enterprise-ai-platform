@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
 import {
   deleteConversation,
   fetchChatHistory,
@@ -18,10 +16,12 @@ import { Markdown } from "@/components/ui/Markdown";
 /**
  * /(app)/chat — streaming chat surface.
  *
- * Layout: conversation list (left, collapsible), message thread (always shown),
- * sources panel (right, collapsible and closed by default; splits what the
- * answer cited from the rest of the retrieval set). The thread streams
- * token-by-token from POST /chat/stream; when the
+ * Layout: one framed workspace — conversation list (left, collapsible),
+ * message thread (always shown), sources panel (right, collapsible and closed
+ * by default; splits what the answer cited from the rest of the retrieval
+ * set). Panes are flat and divided by hairlines rather than stacked as
+ * separate cards. The thread streams token-by-token from POST /chat/stream;
+ * when the
  * stream ends we collect any citation payload the backend attached (either as
  * a trailing `citations` SSE/NDJSON event or a `meta` frame).
  *
@@ -110,11 +110,11 @@ function PanelToggle({
       aria-expanded={open}
       aria-label={`${open ? "Hide" : "Show"} ${label}`}
       title={`${open ? "Hide" : "Show"} ${label}`}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill bg-canvas text-body shadow-level-1 transition-colors hover:bg-canvas-soft hover:text-ink"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-mute transition-colors hover:bg-canvas-soft-2 hover:text-ink"
     >
       <svg
-        width="16"
-        height="16"
+        width="14"
+        height="14"
         viewBox="0 0 16 16"
         fill="none"
         aria-hidden
@@ -144,24 +144,21 @@ function SourceList({
   muted?: boolean;
 }) {
   return (
-    <section>
+    <section className={muted ? "opacity-90" : ""}>
       <p className="eyebrow pb-2">{label}</p>
       {citations.length === 0 ? (
         <p className="text-xs leading-4 text-mute">{hint}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col">
           {citations.map((citation, index) => (
             <li
               key={`${citationKey(citation)}-${index}`}
-              className={[
-                "rounded-md p-3",
-                muted ? "border border-hairline" : "bg-canvas-soft shadow-level-1",
-              ].join(" ")}
+              className="border-t border-hairline py-3 first:border-t-0 first:pt-0"
             >
               <p className="text-sm leading-5 font-medium tracking-body-sm text-ink">
                 {citation.title ?? citation.source ?? `Source ${index + 1}`}
               </p>
-              <p className="caption-mono mt-1">
+              <p className="caption-mono mt-0.5">
                 {[
                   citation.section,
                   citation.page != null ? `p. ${citation.page}` : null,
@@ -173,7 +170,7 @@ function SourceList({
                   .join(" · ") || "reference"}
               </p>
               {citation.excerpt && (
-                <p className="mt-2 line-clamp-3 text-xs leading-4 text-body">
+                <p className="mt-1.5 line-clamp-3 text-xs leading-4 text-body">
                   {citation.excerpt}
                 </p>
               )}
@@ -431,185 +428,223 @@ export default function ChatPage() {
   const retrievedOnly = uniqueDocuments(
     citations.filter((citation) => !citedKeys.has(citationKey(citation))),
   );
+  const activeConversation = conversations.find((c) => c.id === activeConversationId);
+  const title = activeConversation?.title || "New conversation";
 
   return (
-    <div
-      className={[
-        "grid h-[calc(100vh-7rem)] grid-cols-1 gap-6 sm:h-[calc(100vh-8rem)]",
-        showCitations
-          ? showHistory
-            ? "lg:grid-cols-[240px_minmax(0,1fr)_300px]"
-            : "lg:grid-cols-[minmax(0,1fr)_300px]"
-          : showHistory
-            ? "lg:grid-cols-[240px_minmax(0,1fr)]"
-            : "lg:grid-cols-1",
-      ].join(" ")}
-    >
+    <div className="flex h-[calc(100vh-7rem)] overflow-hidden rounded-lg bg-canvas shadow-level-2 sm:h-[calc(100vh-8rem)]">
       {/* Conversation list */}
       {showHistory && (
-        <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
-          <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+        <aside className="hidden w-[248px] shrink-0 flex-col border-r border-hairline bg-canvas-soft lg:flex">
+          <div className="flex h-14 items-center justify-between border-b border-hairline pl-4 pr-2">
             <span className="eyebrow">History</span>
+            <PanelToggle
+              side="left"
+              open
+              label="history"
+              onClick={() => setShowHistory(false)}
+            />
           </div>
-          <div className="h-full overflow-y-auto">
+          <div className="p-3">
+            <Button variant="secondary-sm" fullWidth onClick={startNewChat}>
+              New chat
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
             {conversations.length === 0 ? (
-              <p className="px-4 py-6 text-sm leading-5 tracking-body-sm text-mute">
+              <p className="px-2 py-3 text-xs leading-4 text-mute">
                 No conversations yet.
               </p>
             ) : (
-              conversations.map((conversation) => (
-                <div
-                  key={conversation.id}
-                  className={[
-                    "group flex items-start justify-between gap-2 border-b border-hairline px-4 py-3",
-                    conversation.id === activeConversationId
-                      ? "bg-canvas-soft"
-                      : "hover:bg-canvas-soft",
-                  ].join(" ")}
-                >
-                  <button
-                    onClick={() => loadConversation(conversation.id)}
-                    className="min-w-0 flex-1 text-left"
+              conversations.map((conversation) => {
+                const current = conversation.id === activeConversationId;
+                return (
+                  <div
+                    key={conversation.id}
+                    className={[
+                      "group relative rounded-sm transition-colors",
+                      current ? "bg-canvas shadow-level-1" : "hover:bg-canvas-soft-2",
+                    ].join(" ")}
                   >
-                    <p className="truncate text-sm leading-5 tracking-body-sm text-ink">
-                      {conversation.title || "Untitled conversation"}
-                    </p>
-                    <p className="caption-mono mt-0.5">
-                      {formatRelativeTime(conversation.updated_at ?? conversation.created_at)}
-                    </p>
-                  </button>
-                  <button
-                    aria-label="Delete conversation"
-                    onClick={() => handleDeleteConversation(conversation.id)}
-                    className="invisible text-mute hover:text-error group-hover:visible"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))
+                    <button
+                      onClick={() => loadConversation(conversation.id)}
+                      className="flex w-full flex-col items-start gap-0.5 px-3 py-2 pr-8 text-left"
+                    >
+                      <span className="w-full truncate text-sm leading-5 tracking-body-sm text-ink">
+                        {conversation.title || "Untitled conversation"}
+                      </span>
+                      <span className="caption-mono">
+                        {formatRelativeTime(conversation.updated_at ?? conversation.created_at)}
+                      </span>
+                    </button>
+                    <button
+                      aria-label="Delete conversation"
+                      onClick={() => handleDeleteConversation(conversation.id)}
+                      className="absolute right-1.5 top-1.5 hidden h-6 w-6 items-center justify-center rounded-full text-mute hover:bg-canvas-soft-2 hover:text-error group-hover:flex"
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
-        </Card>
+        </aside>
       )}
 
       {/* Message thread */}
-      <Card level={1} padded={false} className="flex min-w-0 flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-hairline px-6 py-3">
-          <div className="flex min-w-0 items-center gap-2">
+      <section className="flex min-w-0 flex-1 flex-col bg-canvas">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-hairline px-4 sm:px-6">
+          {!showHistory && (
             <span className="hidden lg:block">
               <PanelToggle
                 side="left"
-                open={showHistory}
+                open={false}
                 label="history"
-                onClick={() => setShowHistory((open) => !open)}
+                onClick={() => setShowHistory(true)}
               />
             </span>
-            <h1 className="display-sm truncate">Ask the knowledge base.</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden lg:block">
-              <PanelToggle
-                side="right"
-                open={showCitations}
-                label="sources"
-                onClick={() => setShowCitations((open) => !open)}
-              />
-            </span>
-            <Button variant="primary-sm" onClick={startNewChat}>
-              New
+          )}
+          <h1 className="min-w-0 truncate text-sm leading-5 font-medium tracking-body-sm text-ink">
+            {title}
+          </h1>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Button variant="secondary-sm" onClick={startNewChat} className="lg:hidden">
+              New chat
             </Button>
+            {!showCitations && (
+              <span className="hidden lg:block">
+                <PanelToggle
+                  side="right"
+                  open={false}
+                  label="sources"
+                  onClick={() => setShowCitations(true)}
+                />
+              </span>
+            )}
           </div>
-        </div>
+        </header>
 
-        <div ref={threadRef} className="flex-1 overflow-y-auto px-6 py-4">
-          {messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-              <p className="display-md">How can I help.</p>
-              <p className="max-w-md text-sm leading-5 tracking-body-sm text-body">
-                Ask a question about your uploaded documents. Answers stream in
-                real time and cite their sources.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {messages.map((message) => {
+        <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+          <div className="mx-auto flex h-full w-full max-w-[760px] flex-col gap-6">
+            {messages.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                <svg width="24" height="24" viewBox="0 0 18 18" fill="none" aria-hidden>
+                  <path d="M9 1.5 17 16.5H1L9 1.5Z" fill="#171717" />
+                </svg>
+                <p className="display-md">How can I help.</p>
+                <p className="max-w-sm text-sm leading-5 tracking-body-sm text-body">
+                  Ask a question about your uploaded documents. Answers stream in
+                  real time and cite their sources.
+                </p>
+              </div>
+            ) : (
+              messages.map((message) => {
                 const cited = citedSources(message.content, message.citations);
-                return (
-                  <div
-                    key={message.id}
-                    className={
-                      message.role === "user" ? "flex justify-end" : "flex justify-start"
-                    }
-                  >
-                    <div
-                      className={[
-                        // Answers carry tables and code; a narrower bubble clips
-                        // them, so only user prompts stay at the tighter width.
-                        message.role === "user"
-                          ? "max-w-[80%] whitespace-pre-wrap bg-primary text-sm leading-5 tracking-body-sm text-on-primary"
-                          : "max-w-[94%] bg-canvas-soft text-ink shadow-level-1",
-                        "rounded-md px-4 py-3",
-                      ].join(" ")}
-                    >
-                      {message.role === "user" ? (
-                        message.content
-                      ) : message.content ? (
-                        <Markdown content={message.content} citations={message.citations} />
-                      ) : streaming ? (
-                        <p>…</p>
-                      ) : null}
-                      {cited.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {cited.map((citation, index) => (
-                            <Badge key={`${message.id}-${index}`} tone="info">
-                              {citation.title ?? citation.source ?? `Source ${index + 1}`}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
+                if (message.role === "user") {
+                  return (
+                    <div key={message.id} className="flex justify-end">
+                      <div className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-canvas-soft-2 px-4 py-2.5 text-sm leading-5 tracking-body-sm text-ink">
+                        {message.content}
+                      </div>
                     </div>
+                  );
+                }
+                return (
+                  <div key={message.id} className="min-w-0">
+                    {message.content ? (
+                      <Markdown content={message.content} citations={message.citations} />
+                    ) : streaming ? (
+                      <span className="flex items-center gap-1 py-1" aria-label="Thinking">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-hairline-strong" />
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-hairline-strong [animation-delay:150ms]" />
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-hairline-strong [animation-delay:300ms]" />
+                      </span>
+                    ) : null}
+                    {cited.length > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
+                        <span className="eyebrow mr-1">Sources</span>
+                        {cited.map((citation, index) => (
+                          <span
+                            key={`${message.id}-${index}`}
+                            className="rounded-full border border-hairline bg-canvas-soft px-2 py-0.5 text-xs leading-4 text-body"
+                          >
+                            {citation.title ?? citation.source ?? `Source ${index + 1}`}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
-              })}
-            </div>
-          )}
-          {error && (
-            <p className="mt-4 rounded-sm bg-error-soft px-3 py-2 text-sm leading-5 text-error-deep">
-              {error}
-            </p>
-          )}
+              })
+            )}
+            {error && (
+              <p className="rounded-sm bg-error-soft px-3 py-2 text-sm leading-5 text-error-deep">
+                {error}
+              </p>
+            )}
+          </div>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex items-center gap-3 border-t border-hairline px-6 py-4"
-        >
-          <input
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Ask a question…"
-            disabled={streaming}
-            className="h-10 flex-1 rounded-sm border border-hairline bg-canvas px-3 text-sm leading-5 text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-link/30"
-          />
-          <Button type="submit" variant="primary-sm" disabled={!input.trim()} loading={streaming}>
-            Send
-          </Button>
-        </form>
-      </Card>
+        <div className="shrink-0 border-t border-hairline px-4 py-3 sm:px-6">
+          <form
+            onSubmit={handleSubmit}
+            className="mx-auto flex w-full max-w-[760px] items-center gap-2 rounded-lg border border-hairline bg-canvas p-1.5 shadow-level-1 transition-colors focus-within:border-hairline-strong"
+          >
+            <input
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Ask a question…"
+              disabled={streaming}
+              aria-label="Ask a question"
+              className="h-8 min-w-0 flex-1 bg-transparent px-2 text-sm leading-5 tracking-body-sm text-ink placeholder:text-mute focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || streaming}
+              aria-label="Send"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-hairline-strong"
+            >
+              {streaming ? (
+                <span
+                  aria-hidden
+                  className="h-3.5 w-3.5 animate-spin rounded-full border border-current border-t-transparent"
+                />
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path
+                    d="M8 12.5v-9M4 7.5 8 3.5l4 4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+            </button>
+          </form>
+        </div>
+      </section>
 
       {/* Sources panel: cited first, then the rest of the retrieval set */}
       {showCitations && (
-        <Card level={1} padded={false} className="hidden overflow-hidden lg:block">
-          <div className="border-b border-hairline px-4 py-3">
+        <aside className="hidden w-[320px] shrink-0 flex-col border-l border-hairline bg-canvas-soft lg:flex">
+          <div className="flex h-14 items-center justify-between border-b border-hairline pl-4 pr-2">
             <span className="eyebrow">Sources</span>
+            <PanelToggle
+              side="right"
+              open
+              label="sources"
+              onClick={() => setShowCitations(false)}
+            />
           </div>
-          <div className="h-full overflow-y-auto px-4 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
             {citations.length === 0 ? (
-              <p className="py-4 text-sm leading-5 tracking-body-sm text-mute">
-                Document references returned by the backend appear here.
+              <p className="text-xs leading-4 text-mute">
+                Sources for the last answer appear here.
               </p>
             ) : (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-6">
                 <SourceList
                   label={`Cited · ${citedInAnswer.length}`}
                   citations={citedInAnswer}
@@ -624,7 +659,7 @@ export default function ChatPage() {
               </div>
             )}
           </div>
-        </Card>
+        </aside>
       )}
     </div>
   );
