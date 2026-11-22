@@ -107,14 +107,17 @@ generation reported usage; a provider that stays silent yields no `token_cost`
 rather than an estimate.
 
 `token_cost` is **not the cost of a run**. A run also classifies every question
-in its trajectory phase, so its real total is well above the ~40 k that answers
-alone cost; a 200 k/day free-tier quota buys about two averaged runs, not five.
+in its trajectory phase, so its real total is well above the ~39 k that answers
+alone cost: the recorded baseline spends **56 168 tokens over 114 calls per run**
+(985 per question), roughly 30 % of it in the trajectory phase. A 200 k/day
+free-tier quota therefore buys three single runs, or one averaged pair with room
+to spare — not the five that budgeting from `token_cost` alone would suggest.
 Budget repeats from `token_cost_run_total` (`llm_calls` calls,
 `token_cost_run_total_per_question` per question), which sums every completion
 the process made during the run, including the planner's own client. Both totals
 are all-or-nothing: one call that hides its usage drops them, so a run is never
-costed low by accident. The committed baseline predates these keys and carries
-`token_cost` only; the first run recorded after them reports both.
+costed low by accident. Baseline figures are per-run means, so a `--repeats 2`
+recording reports the cost of one run, not of the pair.
 
 ## Dataset
 
@@ -205,3 +208,9 @@ The gate fails when:
 The baseline is only written with `--update-baseline`. It lives in
 `backend/tests/evaluation/baseline.json` and must be regenerated on the pinned
 production stack after a dataset or model change.
+
+The committed baseline is a `--repeats 2` recording. It is a pair rather than a
+triple because a third repeat would not fit in the free tier's daily token cap
+next to the two already recorded — see the cost note above. Averaging two runs
+still halves the run-to-run spread the gate has to tolerate; a single run would
+have put the baseline itself inside its own noise band.
