@@ -70,34 +70,64 @@ def _decode_payload(token: str) -> dict:
         ) from exc
 
 
-def decode_token(token: str, expected_type: str = "access") -> str:
+def decode_token_payload(token: str, expected_type: str = "access") -> dict:
+    """Decode a token and return its verified payload.
+
+    Every issued token carries a ``jti`` (so it can be revoked) and a ``sub``.
+    Tokens missing either claim are rejected rather than silently treated as
+    unrevocable.
+    """
     payload = _decode_payload(token)
     if payload.get("type") != expected_type:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong token type")
-    subject = payload.get("sub")
-    if not subject:
+    if not payload.get("sub"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing subject")
-    return subject
+    if not payload.get("jti"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token id")
+    return payload
+
+
+def decode_token(token: str, expected_type: str = "access") -> str:
+    return decode_token_payload(token, expected_type=expected_type)["sub"]
+
+
+async def is_revoked(payload: dict, db: AsyncSession) -> bool:
+    """Return True when the payload's jti is present in revoked_tokens."""
+    jti = payload.get("jti")
+    if not jti:
+        return False
+    result = await db.execute(select(RevokedToken).where(RevokedToken.jti == jti))
+    return result.scalar_one_or_none() is not None
 
 
 async def _check_revoked(payload: dict, db: AsyncSession) -> None:
-    jti = payload.get("jti")
-    if not jti:
-        return
-    result = await db.execute(select(RevokedToken).where(RevokedToken.jti == jti))
-    if result.scalar_one_or_none() is not None:
+    if await is_revoked(payload, db):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revoked")
 
 
-async def revoke_token(token: str, db: AsyncSession) -> None:
-    payload = _decode_payload(token)
+async def revoke_payload(payload: dict, db: AsyncSession, *, commit: bool = True) -> None:
+    """Record a decoded token's jti as revoked and prune expired entries.
+
+    With ``commit=False`` the caller controls the transaction (used to make
+    refresh-token rotation and multi-token logout atomic). A duplicate jti
+    raises ``IntegrityError`` on flush/commit, which callers use to detect
+    concurrent refresh-token reuse.
+    """
     jti = payload.get("jti")
-    if jti:
-        db.add(RevokedToken(jti=jti, user_id=payload.get("sub", "")))
-        cutoff = datetime.now(timezone.utc) - timedelta(days=settings.refresh_token_expire_days)
-        from sqlalchemy import delete
-        await db.execute(delete(RevokedToken).where(RevokedToken.revoked_at < cutoff))
+    if not jti:
+        return
+    db.add(RevokedToken(jti=jti, user_id=payload.get("sub", "")))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=settings.refresh_token_expire_days)
+    from sqlalchemy import delete
+    await db.execute(delete(RevokedToken).where(RevokedToken.revoked_at < cutoff))
+    if commit:
         await db.commit()
+
+
+async def revoke_token(token: str, db: AsyncSession) -> None:
+    """Revoke a single token (access or refresh) by jti."""
+    payload = _decode_payload(token)
+    await revoke_payload(payload, db, commit=True)
 
 
 async def get_current_user(
@@ -109,13 +139,9 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
         )
     # Decode the JWT once and reuse the payload for both revocation and subject checks.
-    payload = _decode_payload(credentials.credentials)
+    payload = decode_token_payload(credentials.credentials, expected_type="access")
     await _check_revoked(payload, db)
-    if payload.get("type") != "access":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong token type")
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing subject")
+    user_id = payload["sub"]
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:

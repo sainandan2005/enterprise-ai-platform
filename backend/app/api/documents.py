@@ -11,6 +11,7 @@ from app.models.orm import Document, User
 from app.models.schemas import ApiResponse, DocumentOut
 from app.observability import get_logger
 from app.security import get_current_user, require_roles
+from app.security.authorization import MAX_LEVEL_BY_ROLE, SECURITY_ORDER
 from app.utils.errors import DocumentNotFound, ValidationError
 
 logger = get_logger()
@@ -29,6 +30,27 @@ def _out(document: Document) -> dict:
         allowed_roles=document.allowed_roles, version=document.version,
         created_at=document.created_at, updated_at=document.updated_at,
     ).model_dump(mode="json")
+
+
+def _security_rank(level: str) -> int:
+    """Match the security_rank mapping stored in Qdrant chunk payloads."""
+    return SECURITY_ORDER.get(level, SECURITY_ORDER["Internal"])
+
+
+def _can_view_document(user: User, document: Document) -> bool:
+    """Mirror the Qdrant retrieval ACL for document metadata (list/get).
+
+    Qdrant requires both an allowed_roles match and security_rank <= the
+    caller's role maximum. Metadata endpoints apply the same two conditions so
+    a document's title/source/roles cannot leak to a role that could not
+    retrieve its chunks. An empty allowed_roles list matches no role
+    (fail-closed); uploads default to the uploader's role + Administrator.
+    """
+    roles = document.allowed_roles or []
+    if user.role not in roles:
+        return False
+    max_rank = MAX_LEVEL_BY_ROLE.get(user.role, MAX_LEVEL_BY_ROLE["Employee"])
+    return _security_rank(document.security_level) <= max_rank
 
 
 @router.post("/documents", response_model=ApiResponse, status_code=201)
@@ -73,20 +95,16 @@ async def upload_document(
 @router.get("/documents", response_model=ApiResponse)
 async def list_documents(user: User = Depends(get_current_user),
                          db: AsyncSession = Depends(get_db)):
-    from sqlalchemy import or_, cast, String
+    from sqlalchemy import cast, String
     query = select(Document).order_by(Document.created_at.desc())
-    if user.role != "Administrator":
-        # SQLite and Postgres don't share a unified JSON array-contains operator.
-        # Casting to string and matching the JSON string literal is the most robust portable fallback.
-        query = query.where(
-            or_(
-                Document.allowed_roles == None,
-                Document.allowed_roles == [],
-                cast(Document.allowed_roles, String).like(f'%"{user.role}"%')
-            )
-        )
+    # SQLite and Postgres don't share a unified JSON array-contains operator.
+    # Casting to string and matching the quoted JSON role literal is portable;
+    # an empty/missing allowed_roles list matches no role (fail-closed).
+    query = query.where(cast(Document.allowed_roles, String).like(f'%"{user.role}"%'))
     result = await db.execute(query)
-    documents = result.scalars().all()
+    # Apply the security-level rank in Python so the mapping (including unknown
+    # levels) is identical to Qdrant's security_rank filter.
+    documents = [d for d in result.scalars().all() if _can_view_document(user, d)]
     return ApiResponse(success=True, data=[_out(d) for d in documents])
 
 
@@ -97,8 +115,7 @@ async def get_document(document_id: str, user: User = Depends(get_current_user),
     document = result.scalar_one_or_none()
     if document is None:
         raise DocumentNotFound(f"Document {document_id} not found")
-    if document.allowed_roles and user.role not in document.allowed_roles \
-            and user.role != "Administrator":
+    if not _can_view_document(user, document):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail={"code": "AUTHORIZATION_FAILED",
                                     "message": "Your role cannot access this document"})

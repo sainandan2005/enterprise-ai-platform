@@ -16,12 +16,15 @@ async def sql_query(payload: SqlQueryRequest, request: Request,
                     db: AsyncSession = Depends(get_db)):
     container = request.app.state.container
     if payload.sql:
-        if user.role not in ("Administrator", "Finance"):
+        # Raw SQL bypasses the LLM guard-prompt; only Administrators may run it.
+        # Natural-language SQL remains available to every authenticated role but
+        # is constrained by the strict table allowlist in SqlTool.validate_sql.
+        if user.role != "Administrator":
             from fastapi import HTTPException, status
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={"code": "AUTHORIZATION_FAILED",
-                        "message": "Raw SQL requires Administrator or Finance role"},
+                        "message": "Raw SQL requires the Administrator role"},
             )
         result = await container.sql_tool.execute(db, payload.sql)
     elif payload.question:

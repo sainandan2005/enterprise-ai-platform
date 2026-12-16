@@ -19,8 +19,13 @@ class FilesystemTool:
         self._root = Path(root or get_settings().upload_dir).resolve()
 
     def _resolve(self, path: str) -> Path:
-        candidate = (self._root / path).resolve()
-        if not str(candidate).startswith(str(self._root)):
+        try:
+            candidate = (self._root / path).resolve()
+        except (OSError, ValueError) as exc:
+            raise ValidationError("Invalid path") from exc
+        # is_relative_to compares path components, unlike the old string-prefix
+        # check which allowed sibling directories such as uploads-private/.
+        if not candidate.is_relative_to(self._root):
             raise ValidationError("Path escapes the allowed root")
         return candidate
 

@@ -4,11 +4,18 @@ import { SERVER_API_V1, AUTH_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/co
 /** POST /api/auth/logout — invalidate the server session and clear the cookies. */
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(AUTH_TOKEN_COOKIE)?.value;
+  const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
 
-  if (token) {
+  // Send both tokens so the backend can revoke the access jti and the refresh
+  // jti (the refresh cookie is httpOnly and never readable by client JS).
+  if (token || refreshToken) {
     await fetch(`${SERVER_API_V1}/auth/logout`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ refresh_token: refreshToken ?? null }),
     }).catch(() => undefined);
   }
 

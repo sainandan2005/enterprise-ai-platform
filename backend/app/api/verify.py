@@ -4,9 +4,9 @@ These endpoints exist for development and debugging: they expose chunk content,
 metadata, and Qdrant storage state so each pipeline stage can be verified
 independently of retrieval quality.
 
-They expose raw indexed content, so the whole router is disabled outside
-development/staging environments (APP_ENV). In production every route here
-returns 404 — the endpoints effectively do not exist.
+They expose raw indexed content, so the router is mounted only when APP_ENV is
+development, staging, or test. In production (or any other value) no verify
+routes are registered at all — the endpoints do not exist.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from qdrant_client.models import FieldCondition, Filter, MatchValue
@@ -16,23 +16,23 @@ from app.models.orm import User
 from app.models.schemas import ApiResponse
 from app.security import get_current_user, require_roles
 
-router = APIRouter(tags=["verify"])
-_settings = get_settings()
+_VERIFY_ENVIRONMENTS = frozenset({"development", "staging", "test"})
 
-if _settings.app_env not in ("development", "staging", "test"):
-    # Production: mount no routes at all rather than runtime-checking each call.
-    router = APIRouter(tags=["verify"])  # empty router; include_router is a no-op
+
+def verify_routes_enabled(app_env: str | None = None) -> bool:
+    """True only for explicitly non-production environments (default-deny)."""
+    env = get_settings().app_env if app_env is None else app_env
+    return (env or "").strip().lower() in _VERIFY_ENVIRONMENTS
 
 
 def _guard() -> None:
-    if _settings.app_env not in ("development", "staging", "test"):
+    if not verify_routes_enabled():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "NOT_FOUND", "message": "Not found"},
         )
 
 
-@router.get("/verify/documents/{document_id}/chunks", response_model=ApiResponse)
 async def verify_chunks(document_id: str, request: Request,
                         verbose: bool = False,
                         user: User = Depends(require_roles("Administrator"))):
@@ -54,7 +54,6 @@ async def verify_chunks(document_id: str, request: Request,
     })
 
 
-@router.get("/verify/documents/{document_id}/embedding", response_model=ApiResponse)
 async def verify_embeddings(document_id: str, request: Request,
                             user: User = Depends(require_roles("Administrator"))):
     """Verify embedding vectors exist in Qdrant for a document's chunks."""
@@ -79,7 +78,6 @@ async def verify_embeddings(document_id: str, request: Request,
     })
 
 
-@router.get("/verify/qdrant", response_model=ApiResponse)
 async def verify_qdrant(request: Request,
                         user: User = Depends(require_roles("Administrator"))):
     """Verify Qdrant connectivity, collection existence, and storage stats."""
@@ -98,7 +96,6 @@ async def verify_qdrant(request: Request,
     })
 
 
-@router.get("/verify/embedding-service", response_model=ApiResponse)
 async def verify_embedding_service(request: Request,
                                    user: User = Depends(require_roles("Administrator"))):
     """Round-trip check: backend → embedding service → vector."""
@@ -112,3 +109,30 @@ async def verify_embedding_service(request: Request,
         "provider": type(container.embeddings).__name__,
         "service_url": getattr(container.embeddings, "_base_url", "in-process"),
     })
+
+
+def build_router(app_env: str | None = None) -> APIRouter:
+    """Build the verify router, registering routes only outside production."""
+    router = APIRouter(tags=["verify"])
+    if not verify_routes_enabled(app_env):
+        return router
+    router.add_api_route(
+        "/verify/documents/{document_id}/chunks", verify_chunks,
+        methods=["GET"], response_model=ApiResponse,
+    )
+    router.add_api_route(
+        "/verify/documents/{document_id}/embedding", verify_embeddings,
+        methods=["GET"], response_model=ApiResponse,
+    )
+    router.add_api_route(
+        "/verify/qdrant", verify_qdrant,
+        methods=["GET"], response_model=ApiResponse,
+    )
+    router.add_api_route(
+        "/verify/embedding-service", verify_embedding_service,
+        methods=["GET"], response_model=ApiResponse,
+    )
+    return router
+
+
+router = build_router()
