@@ -16,6 +16,7 @@ from app.api import admin, auth, chat, documents, evaluation, graph, retrieval, 
 from app.api.admin import RECENT_LOGS
 from app.config import get_settings
 from app.observability import get_logger, new_correlation_id, set_request_id
+from app.observability.logging import JsonFormatter, correlation_id_ctx
 from app.observability.metrics import http_request_latency, http_requests_total
 from app.observability.tracing import setup_tracing
 from app.services import Container
@@ -28,12 +29,35 @@ logger = get_logger()
 class LogTap(logging.Handler):
     """Mirror structured log lines into the admin ring buffer (FR-036 logs viewer)."""
 
+    # Marker attribute (rather than an isinstance check) keeps attachment
+    # idempotent even if this module is reloaded in-process.
+    is_log_tap = True
+
     def emit(self, record: logging.LogRecord) -> None:
         try:
             formatted = self.format(record) if self.formatter else record.getMessage()
             RECENT_LOGS.append(json.loads(formatted))
         except Exception:
             pass
+
+
+def _attach_log_tap() -> None:
+    """Attach LogTap once to the application's structured logger.
+
+    Every module logs through ``get_logger()`` (service="backend"), so a single
+    handler on that logger mirrors those records into RECENT_LOGS for
+    ``/api/v1/admin/logs``. Idempotent: re-imports/reloads do not duplicate
+    entries. Exceptions in emit are swallowed so logging can never break a request.
+    """
+    backend_logger = logging.getLogger("backend")
+    if any(getattr(handler, "is_log_tap", False) for handler in backend_logger.handlers):
+        return
+    tap = LogTap()
+    tap.setFormatter(JsonFormatter())
+    backend_logger.addHandler(tap)
+
+
+_attach_log_tap()
 
 
 @asynccontextmanager
@@ -47,7 +71,7 @@ async def lifespan(app: FastAPI):
             "SECRET_KEY is not configured. Set SECRET_KEY in the environment "
             "before starting the backend."
         )
-    setup_tracing()
+    setup_tracing(app)
     await init_db()
     container = Container()
     try:
@@ -82,7 +106,6 @@ async def observability_middleware(request: Request, call_next):
     # Reuse the client-visible request id as the correlation id so log lines
     # join 1:1 with HTTP responses (previously a fresh correlation id was
     # generated here, orphaning the structured logs from x-request-id).
-    from app.observability.logging import correlation_id_ctx
     correlation_id_ctx.set(request_id)
     start = time.perf_counter()
     response = await call_next(request)

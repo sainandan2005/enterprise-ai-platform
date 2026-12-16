@@ -1,0 +1,30 @@
+# Secrets must never enter the build context.
+.env
+.env.*
+
+# Local virtualenvs and caches.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# Runtime data and local databases.
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Tests/tooling are not needed to run the API image.
+tests/
+scripts/
+
+# VCS / editor metadata.
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store

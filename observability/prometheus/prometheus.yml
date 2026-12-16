@@ -8,24 +8,11 @@ scrape_configs:
       - targets: ["backend:8000"]
     metrics_path: /api/v1/metrics
 
+  # Qdrant serves Prometheus metrics from its HTTP API at /metrics.
   - job_name: eap-qdrant
     static_configs:
       - targets: ["qdrant:6333"]
 
-  - job_name: eap-postgres
-    static_configs:
-      - targets: ["postgres:5432"]
-    metrics_path: /metrics  # requires postgres-exporter sidecar; skipped in v1
-
-  - job_name: eap-neo4j
-    static_configs:
-      - targets: ["neo4j:2004"]
-    metrics_path: /metrics  # Neo4j Prometheus listener when enabled
-
-  - job_name: embedding-service
-    static_configs:
-      - targets: ["embedding-service:8001"]
-
-  - job_name: reranker-service
-    static_configs:
-      - targets: ["reranker-service:8002"]
+  # postgres, neo4j, embedding-service and reranker-service expose no
+  # Prometheus /metrics endpoint, so scraping them only produced noisy
+  # "down" targets. Add exporters/sidecars before re-adding those jobs.

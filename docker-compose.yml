@@ -6,11 +6,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-eap}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eap}
       POSTGRES_DB: ${POSTGRES_DB:-eap}
-      # Local development only: trust host connections (single-workstation target).
-      # Production deployments must remove this and use managed credentials.
-      POSTGRES_HOST_AUTH_METHOD: ${POSTGRES_HOST_AUTH_METHOD:-trust}
+      # Password authentication on the container network (no passwordless
+      # trust fallback). The port is published to localhost only; production
+      # deployments should still use managed credentials.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -21,11 +22,12 @@ services:
     networks: [eap]
 
   qdrant:
-    image: qdrant/qdrant:latest
+    # Server pinned to the version matched by qdrant-client==1.12.1.
+    image: qdrant/qdrant:v1.12.1
     container_name: eap-qdrant
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant-data:/qdrant/storage
     healthcheck:
@@ -49,8 +51,8 @@ services:
       NEO4J_server_memory_heap_max__size: 1G
       NEO4J_server_memory_pagecache_size: 256m
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     volumes:
       - neo4j-data:/data
     healthcheck:
@@ -69,14 +71,15 @@ services:
       EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
       SERVICE_NAME: embedding-service
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - embedding-cache:/root/.cache/huggingface
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8001/health || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 30
+      retries: 60
+      start_period: 60s
     networks: [eap]
 
   reranker-service:
@@ -88,14 +91,15 @@ services:
       RERANKER_DEVICE: ${RERANKER_DEVICE:-cpu}
       SERVICE_NAME: reranker-service
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     volumes:
       - reranker-cache:/root/.cache/huggingface
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8002/health || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 30
+      retries: 60
+      start_period: 60s
     networks: [eap]
 
   backend:
@@ -110,8 +114,9 @@ services:
       NEO4J_URI: bolt://neo4j:7687
       EMBEDDING_SERVICE_URL: http://embedding-service:8001
       RERANKER_SERVICE_URL: http://reranker-service:8002
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,44 +125,65 @@ services:
       neo4j:
         condition: service_healthy
       embedding-service:
-        condition: service_started
+        condition: service_healthy
       reranker-service:
+        condition: service_healthy
+      otel-collector:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/api/v1/health || exit 1"]
+      # /health only proves the process is up; /ready checks Postgres, Qdrant
+      # and Neo4j and returns success=false with HTTP 200 when degraded, so
+      # assert on the body as well as the HTTP status.
+      test: ["CMD-SHELL", "wget -q -T 3 -t 1 -O - http://localhost:8000/api/v1/ready | grep -q '\"success\":true'"]
       interval: 10s
       timeout: 5s
       retries: 30
+      start_period: 30s
     networks: [eap]
 
   frontend:
     build:
       context: ./frontend
+      args:
+        # NEXT_PUBLIC_* values are inlined into the browser bundle at build time;
+        # a compose-only runtime environment entry would not reach the client.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
     container_name: eap-frontend
     environment:
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
       SERVER_API_BASE_URL: ${SERVER_API_BASE_URL:-http://backend:8000}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/login >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks: [eap]
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.55.1
     container_name: eap-prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
       - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/healthy >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks: [eap]
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.4.0
     container_name: eap-grafana
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
@@ -165,17 +191,23 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     depends_on:
-      - prometheus
+      prometheus:
+        condition: service_healthy
     networks: [eap]
 
   # OTLP receiver so OpenTelemetry spans have somewhere to land (FR-043).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.116.0
     container_name: eap-otel-collector
     command: ["--config", "/etc/otel-collector-config.yaml"]
     ports:
-      - "4318:4318"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./observability/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
     networks: [eap]

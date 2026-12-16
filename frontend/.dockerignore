@@ -1,4 +1,13 @@
 node_modules
 .next
-npm-debug.log
+out
+build
+npm-debug.log*
 .git
+.gitignore
+.env
+.env*.local
+*.log
+tsconfig.tsbuildinfo
+next-env.d.ts.bak
+.DS_Store

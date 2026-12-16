@@ -6,4 +6,6 @@ providers:
     disableDeletion: false
     allowUiUpdates: true
     options:
-      path: /var/lib/grafana/dashboards
+      # The dashboards live beside this file in the mounted provisioning tree;
+      # /var/lib/grafana/dashboards is not mounted by docker-compose.
+      path: /etc/grafana/provisioning/dashboards
