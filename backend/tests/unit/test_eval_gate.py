@@ -1,4 +1,5 @@
 """Unit tests for the deterministic evaluation gate policy."""
+import hashlib
 import json
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from app.evaluation.gate import (
     compare_metrics,
 )
 from app.evaluation.metrics import SCHEMA_VERSION
-from app.evaluation.service import _fingerprint, dataset_hash
+from app.evaluation.service import DATASET_PATH, _fingerprint, dataset_hash
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 GATE_SCRIPT = BACKEND_ROOT / "scripts" / "eval_gate.py"
@@ -184,12 +185,19 @@ def test_compatibility_rejects_new_dataset_or_stack():
     assert check_compatibility(config, {**baseline, "config_fingerprint": "fp2"})
 
 
+def test_dataset_hash_is_line_ending_independent():
+    """Windows CRLF and Linux LF checkouts must produce one dataset identity."""
+    raw = DATASET_PATH.read_bytes()
+    canonical = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    assert dataset_hash() == hashlib.sha256(canonical).hexdigest()
+
+
 def test_committed_baseline_is_internally_consistent():
     """The reference numbers must still belong to the checked-in dataset/config.
 
     This baseline predates the evaluation-integrity fixes on this branch and is
-    deliberately not re-recorded here (that needs a live pinned-stack run with
-    fresh token budget). The guard proves the dataset hash and config
+    deliberately not re-recorded here (that needs a fresh run on the configured
+    stack). The guard proves the dataset hash and config
     fingerprint are self-consistent, so a stale or hand-edited baseline cannot
     silently survive a dataset or config change.
     """

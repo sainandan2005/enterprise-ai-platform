@@ -430,8 +430,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **362 non-live
-  tests (306 unit + 56 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **363 non-live
+  tests (307 unit + 56 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling

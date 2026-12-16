@@ -3,8 +3,8 @@
     "chunk_overlap": 100,
     "chunk_size": 512,
     "chunking_strategy": "recursive",
-    "config_fingerprint": "9d98b8539437217ab21c616a806cfe1654a841c6bbae0053a5005245130e4fa6",
-    "dataset_hash": "b21f65e44999b6f421f416dcf07bc6517247c08145a90f8f94af01728d2c8c9d",
+    "config_fingerprint": "aebd07fc881910404edb6b4b8289538f794afec315b0bceb37c8e614940a1758",
+    "dataset_hash": "e80050623e06b7dbaebc0186f48145376915f593b6bf87dc0e364204be968e4a",
     "dataset_version": 2,
     "embedding_dimension": 384,
     "embedding_model": "BAAI/bge-small-en-v1.5",
@@ -25,9 +25,9 @@
     "suite": "ci-gate",
     "top_k": 8
   },
-  "config_fingerprint": "9d98b8539437217ab21c616a806cfe1654a841c6bbae0053a5005245130e4fa6",
+  "config_fingerprint": "aebd07fc881910404edb6b4b8289538f794afec315b0bceb37c8e614940a1758",
   "created_at": "2026-11-22T09:02:20.492221+00:00",
-  "dataset_hash": "b21f65e44999b6f421f416dcf07bc6517247c08145a90f8f94af01728d2c8c9d",
+  "dataset_hash": "e80050623e06b7dbaebc0186f48145376915f593b6bf87dc0e364204be968e4a",
   "dataset_version": 2,
   "metrics": {
     "answer_correctness": 0.9439,

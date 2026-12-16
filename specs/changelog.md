@@ -21,8 +21,13 @@ reference architecture, not a production-hardened product; see `docs/limitations
   provider-independent cost visibility.
 - **Streaming robustness**: OpenAI-compatible gateways may send usage-only frames
   (`choices: []`) at the end of a stream; the parser treats them as no-content frames.
-- **Tests/CI**: one new unit test covers the provider/configuration contract (306 unit +
-  56 integration/e2e = 362 non-live; 5 live tests remain opt-in). CI no longer receives a
+- **Cross-platform baseline identity**: dataset hashing normalizes CRLF/CR line endings
+  to LF, so a baseline recorded on Windows and checked on Linux (or vice versa) has the
+  same dataset hash. The committed baseline's dataset hash and config fingerprint were
+  corrected to the canonical value; its recorded metrics are unchanged.
+- **Tests/CI**: new unit tests cover the provider/configuration contract and
+  line-ending-independent dataset hashing (307 unit + 56 integration/e2e = 363 non-live;
+  5 live tests remain opt-in). CI no longer receives a
   vendor LLM secret; hermetic tests inject dummy `LLM_*` values and use faked providers.
 - **Docs/specs**: README, docs, specs, and `.github` docs are vendor-neutral and
   quota-independent. `baseline.json` remains a historical artifact recorded on an earlier

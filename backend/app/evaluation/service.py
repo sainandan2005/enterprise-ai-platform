@@ -72,7 +72,16 @@ def load_dataset() -> list[dict]:
 
 
 def dataset_hash() -> str:
-    return hashlib.sha256(DATASET_PATH.read_bytes()).hexdigest()
+    """SHA-256 of the dataset with line endings normalized to LF.
+
+    Hashing raw checkout bytes made the recorded hash platform-dependent (CRLF
+    on Windows, LF on Linux), so a baseline recorded on one OS failed its
+    consistency check on the other. Normalize before hashing so the same
+    dataset always produces the same fingerprint.
+    """
+    raw = DATASET_PATH.read_bytes()
+    canonical = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def expected_of(entry: dict) -> dict:

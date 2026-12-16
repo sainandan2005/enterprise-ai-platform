@@ -17,7 +17,7 @@ an evaluation harness, and a full-stack Next.js UI.**
 [![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20endpoint-fb6b24)](#environment-variables)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
-[![Tests](https://img.shields.io/badge/tests-362%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
+[![Tests](https://img.shields.io/badge/tests-363%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
 [![Benchmark](https://img.shields.io/badge/benchmark-57%20questions-blue)](./docs/evaluation/README.md)
 [![Containers](https://img.shields.io/badge/containers-10%20(Docker%20Compose)-blue)](./docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
@@ -89,8 +89,8 @@ fit together, not to be dropped into production unchanged.
 |------|--------------------------------|
 | **Framing** | Reference architecture / portfolio project. Not production-hardened; see [limitations](./docs/limitations.md). |
 | **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was recorded with `--repeats 2` on an **earlier provider/model stack**, before the latest metric/alignment and provider-neutral config changes; it was not re-recorded (see [Evaluation](#evaluation)). |
-| **Tests** | 362 non-live tests: **306 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
-| **CI** | Backend CI runs the 362 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
+| **Tests** | 363 non-live tests: **307 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
+| **CI** | Backend CI runs the 363 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
 | **Conversation** | Messages are persisted, listed, and deletable. Prior turns are **not** sent to the model — there is no multi-turn conversation memory. |
 | **Admin** | Health/status, collections, logs, and user management (list, create, edit, reset password), with CRUD errors surfaced in the UI modals. Not read-only; no delete-user endpoint. |
@@ -595,7 +595,7 @@ The deterministic replay in CI works regardless.
 ```bash
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
-pytest                  # 362 non-live tests: 306 unit + 56 integration/e2e
+pytest                  # 363 non-live tests: 307 unit + 56 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -616,7 +616,7 @@ provider secret.
 
 What CI runs:
 
-- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 362
+- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 363
   non-live tests) on Python 3.11, 3.12, and 3.13.
 - **Eval Quality Gate** ([workflow](./.github/workflows/eval-gate.yml)): five
   deterministic test modules plus the recorded-baseline replay. The live benchmark job

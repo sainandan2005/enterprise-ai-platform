@@ -132,7 +132,7 @@ containers and do not call the REST API.
 
 ```bash
 cd backend
-pytest                  # 362 non-live tests: 306 unit + 56 integration/e2e
+pytest                  # 363 non-live tests: 307 unit + 56 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
