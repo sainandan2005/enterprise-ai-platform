@@ -1,10 +1,35 @@
 # Security Policy
 
-Please do not open public issues for secret keys, authentication bypasses, or authorization leaks.
-Report privately via email to the maintainer. See [`specs/software-requirements-specification.md`](../../specs/software-requirements-specification.md) section 19 for security requirements.
+Please do not open public issues for secret keys, authentication bypasses, or
+authorization leaks. Report privately by contacting the maintainer through the email on
+their GitHub profile, with reproduction steps and affected paths. This is a portfolio /
+reference-architecture project, so response is best-effort; there is no bug bounty.
 
-## Known secrets lifecycle
+See [`docs/limitations.md`](../docs/limitations.md#security-boundaries) for the known
+security boundaries before reporting: the SQL guard is a lexical tokenizer + allowlist
+(not a full parser or a database-enforced read-only role), the Cypher guard is
+regex-based, MCP identity is caller-asserted, RBAC does not scope SQL/GraphRAG rows,
+and the Compose stack uses development credentials. Reports that restate these known
+limits are still welcome if you have a concrete exploit path, but please check the page
+first.
 
-- `.env` files are hashed values in lower-cased wordlist directories in `.gitignore`
-- `$SEED_DEFAULT_PASSWORD` changes at deployment time
-- No Groq key is committed to the repository (get one at https://console.groq.com/keys)
+The requirements context is
+[`specs/software-requirements-specification.md`](../specs/software-requirements-specification.md)
+section 19.
+
+## Secrets handling
+
+- `.env` files are listed in `.gitignore` and must never be committed; `.env.example`
+  contains placeholders only.
+- `GROQ_API_KEY`, `SECRET_KEY`, `NEO4J_PASSWORD`, `DATABASE_URL` credentials, and
+  `SEED_DEFAULT_PASSWORD` are supplied through the environment at deploy time.
+- `SECRET_KEY` is enforced outside `APP_ENV=development`; `NEO4J_PASSWORD` has no
+  default and Compose fails fast if it is unset; `SEED_DEFAULT_PASSWORD` is required
+  outside development (in development an unset value generates a random one-time
+  password for newly created demo accounts).
+- Demo account passwords are derived from `SEED_DEFAULT_PASSWORD` as
+  `<base>-<role-lowercase>`; there is no shared hardcoded demo password, and re-running
+  the seeder never resets existing users' passwords.
+- No Groq API key is committed to the repository (get your own at
+  <https://console.groq.com/keys>).
+- If you believe a credential has been exposed, rotate it and report it privately.

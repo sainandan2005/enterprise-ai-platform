@@ -1,43 +1,49 @@
 %% 1. Overall System Architecture
 %% Fits: platform topology; container grouping and network boundaries
+%% Reference architecture / portfolio project — not production-hardened.
 flowchart TB;
     subgraph Clients["Clients"]
         User[User]
         Browser[Next.js App<br/>Port 3000]
-        CLI[Test harness<br/>pytest]
+        CLI[Any JWT client<br/>curl / tests]
+        MCP[MCP stdio client<br/>local process]
     end
 
-    subgraph Platform["enterprise-ai-platform (docker compose)"]
+    subgraph Platform["enterprise-ai-platform (docker compose, 10 containers)"]
         subgraph App["Application Tier"]
-            Backend[FastAPI Backend<br/>Port 8000<br/>LangGraph Agent]
+            Backend["FastAPI Backend<br/>Port 8000<br/>LangGraph Agent<br/>runs seeder + sample indexing"]
         end
 
-        subgraph AI["AI Services"]
+        subgraph AI["AI Services (FastAPI)"]
             Embed[Embedding Service<br/>BGE-small-en-v1.5<br/>Port 8001]
             Rerank[Reranker Service<br/>BGE-reranker-base<br/>Port 8002]
         end
 
         subgraph Datastores["Datastores"]
-            PG[(PostgreSQL 16<br/>Users, documents,<br/>revenue, leave)]
-            QD[(Qdrant<br/>Chunks + vectors<br/>enterprise-documents)]
-            NJ[(Neo4j 5<br/>Org relationships)]
+            PG[(PostgreSQL 16<br/>users, documents,<br/>business data, conversations)]
+            QD[(Qdrant<br/>chunks + vectors<br/>enterprise-documents)]
+            NJ[(Neo4j 5<br/>demo org graph, MERGE-seeded)]
         end
 
         subgraph Obs["Observability"]
-            Prom[Prometheus<br/>Port 9090 -- scrapes /api/v1/metrics]
-            Graf[Grafana<br/>Port 3001<br/>Dashboards]
-            OTLP[OTLP Collector<br/>4318]
+            Prom["Prometheus :9090<br/>scrapes backend + Qdrant"]
+            Graf["Grafana :3001<br/>datasource + dashboard provisioned"]
+            OTLP["OTLP Collector :4318<br/>debug exporter"]
         end
     end
 
+    LLM[OpenAI-compatible chat endpoint<br/>Groq default via LLM_BASE_URL]
+
     User --> Browser --> Backend
     CLI --> Backend
+    MCP -->|in-process container| Backend
     Backend --> Embed
     Backend --> Rerank
     Backend --> PG
     Backend --> QD
     Backend --> NJ
-    Backend --> Prom
-    Backend --> OTLP
-    OTLP --> Prom
+    Backend --> LLM
+    Prom -->|scrapes /api/v1/metrics| Backend
+    Prom -->|scrapes /metrics| QD
     Prom --> Graf
+    Backend -->|OTLP HTTP traces (manual spans)| OTLP

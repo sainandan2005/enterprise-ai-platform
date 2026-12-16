@@ -1,12 +1,10 @@
-%% 14. LangGraph agent workflow
-stateDiagram-v2;
+%% 14. LangGraph agent workflow (non-streaming); streaming path noted below
+stateDiagram-v2
     [*] --> classify
-    classify --> plan: category determined
-    plan --> execute_tools: minimal-tool plan ready
-    execute_tools --> sql_tool: when need structured
-    execute_tools --> enterprise_rag: when documents needed
-    execute_tools --> graphrag: when relationships needed
-    execute_tools --> calculator: when arithmetic
-    execute_tools --> filesystem: when uploaded file inspection
-    execute_tools --> aggregate: all tools finished
-    aggregate --> done: final answer synthesized
+    classify --> planner: category determined (LLM, keyword fallback)
+    planner --> execute_tools: fixed minimal-tool plan
+    execute_tools --> aggregate: all planned tools finished
+    aggregate --> [*]: complete() once, answer synthesized
+    note right of execute_tools: Tool dispatch inside one node:<br/>enterprise_rag | sql | graphrag | calculator | filesystem.<br/>Each tool retried once only on transient errors;<br/>no graph-level retry cycle.
+    note right of aggregate: Streaming (/chat/stream) bypasses aggregate:<br/>run_pipeline() = classify -> planner -> execute_tools,<br/>then build_prompt() + stream_answer().
+    note right of planner: relationship_query plans graphrag + enterprise_rag;<br/>enterprise_documents + file/upload phrase adds filesystem.

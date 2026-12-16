@@ -1,10 +1,41 @@
-%% 19. MCP: how MCP servers talk to platform services
+%% 19. MCP architecture: four stdio servers using the in-process container
+%% They do NOT call the backend over REST and have NO Bearer-token auth.
 flowchart LR;
-    Client[MCP Client] -->|stdio| MWE[sql server<br/>MCP wrapper]
-    Client -->|stdio| RAGSrv[enterprise-rag server]
-    Client -->|stdio| GraphSrv[graph server]
-    Client -->|stdio| FsSrv[filesystem server]
-    MWE -->|REST| Backend[FastAPI]
-    RAGSrv -->|REST| Backend
-    GraphSrv -->|REST| Backend
-    FsSrv -->|REST| Backend
+    subgraph Client["MCP client (trusted local process)"]
+        C[MCP Client]
+    end
+    subgraph Servers["backend/app/mcp — stdio servers"]
+        RAGSrv[enterprise_rag_server<br/>search_documents]
+        SQLSrv[sql_server<br/>ask_business_data<br/>run_read_only_sql<br/>discover_schema]
+        GraphSrv[graph_server<br/>search_relationships<br/>run_read_only_cypher]
+        FsSrv[filesystem_server<br/>list_files<br/>read_file]
+    end
+    subgraph Core["Shared in-process application container"]
+        Tool[SqlTool / GraphRAGTool<br/>RetrievalPipeline / FilesystemTool]
+        Resolve["resolve_user(user_email): caller-supplied identity<br/>unknown -> Employee fallback"]
+    end
+    subgraph Stores["Datastores and services"]
+        PG[(PostgreSQL)]
+        QD[(Qdrant)]
+        NJ[(Neo4j)]
+        EMB[embedding-service]
+        RR[reranker-service]
+        FS[(UPLOAD_DIR)]
+    end
+    C -->|stdio| RAGSrv
+    C -->|stdio| SQLSrv
+    C -->|stdio| GraphSrv
+    C -->|stdio| FsSrv
+    RAGSrv --> Resolve
+    SQLSrv --> Resolve
+    GraphSrv --> Resolve
+    RAGSrv --> Tool
+    SQLSrv --> Tool
+    GraphSrv --> Tool
+    FsSrv --> Tool
+    Tool --> PG
+    Tool --> QD
+    Tool --> NJ
+    Tool --> EMB
+    Tool --> RR
+    FsSrv --> FS

@@ -1,7 +1,10 @@
 %% 17. GraphRAG workflow
 flowchart LR;
-    Q[Question] --> LLM[Groq text→Cypher]
-    LLM --> Guard[Read-only validation<br/>only MATCH/WHERE/RETURN/LIMIT]
+    Q[Question] --> LLM[LLM text-to-Cypher<br/>Groq default]
+    LLM --> Guard["validate_cypher — regex best-effort:<br/>MATCH/WITH/RETURN prefix;<br/>create/merge/delete/set/remove/drop rejected"]
     Guard -->|ok| Neo4j[(Neo4j<br/>graph traversal)]
-    Guard -->|no| Reject[Reject]
+    Guard -->|no| Reject[Reject -> 4xx envelope]
     Neo4j --> Records[relationship records]
+    Records --> Format[format_graph_result<br/>prints at most 25 records]
+    Format --> Prompt[Supplementary tool result<br/>for the answer prompt]
+    Note[Prompt asks for LIMIT 25; code does not enforce it.<br/>Not a substitute for a read-only Neo4j role.]

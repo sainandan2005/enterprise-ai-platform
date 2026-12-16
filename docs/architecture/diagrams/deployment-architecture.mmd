@@ -1,8 +1,13 @@
-%% 23. Deployment: all containers self-healed by health checks
+%% 23. Deployment architecture (local Docker Compose reference topology)
+%% Not a production deployment: localhost-bound ports, dev credentials, no TLS/proxy.
 flowchart LR;
-    PC[Dev workstation] -->|docker compose up|< G[Gives every container a healthcheck]
-    Healthchecks --> Postgres --> Healthy
-    Healthchecks --> Qdrant --> Healthy
-    Healthchecks --> Neo4j --> Healthy
-    Healthchecks --> Backend --> Healthy port dependency
-    Healthchecks --> Frontend --> Healthy
+    Dev[Developer workstation] -->|docker compose up -d --build| Compose[Docker Compose]
+    Compose --> Data[postgres • qdrant • neo4j<br/>health-gated before backend<br/>postgres uses scram-sha-256]
+    Compose --> AI["embedding-service • reranker-service<br/>healthy (models loaded) before backend"]
+    Compose --> App[backend • frontend<br/>backend seeds + indexes samples, then uvicorn<br/>frontend waits for backend /ready, then next start]
+    Compose --> Obs[prometheus • grafana • otel-collector<br/>dashboard provisioned; manual spans only]
+    App -->|HTTPS/JSON| LLM[External OpenAI-compatible LLM endpoint]
+    Data -->|named volumes| Persist[(postgres-data • qdrant-data • neo4j-data)]
+    AI -->|model cache| Cache[(embedding-cache • reranker-cache)]
+    App -->|127.0.0.1 host ports 8000 / 3000| Browser[Browser or API client]
+    Note["Images are pinned; .dockerignore files are present;<br/>OTEL_EXPORTER_OTLP_ENDPOINT points at otel-collector.<br/>No migrations, TLS, resource limits, or autoscaling."]

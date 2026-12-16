@@ -1,24 +1,26 @@
-%% 9. Hybrid Search — semantic + lexical fused via RRF
+%% 9. Hybrid Search — semantic + lexical fused via RRF (default strategy)
 flowchart TB;
-    subgraph Inputs
-        QVec[Query Vector<br/>from embedding service]
-        QTerms[Query Tokens]
+    subgraph Inputs["Inputs"]
+        QVec["Query vector<br/>from embedding-service"]
+        QTerms["Query tokens"]
     end
-    subgraph Retrieval
-        Vec[Semantic Search]
-        Lex[BM25 Keyword]
+    subgraph Retrieval["Retrieval (same Qdrant security filter on both)"]
+        Vec["Qdrant semantic search<br/>limit top_n (50)"]
+        Lex["Qdrant keyword fetch<br/>keywords intersect query tokens<br/>limit top_n (50)"]
+        BM["Pure-Python BM25 ranking<br/>over the fetched keyword docs"]
     end
-    subgraph Weights
-        W1[α = HYBRID_SEMANTIC_WEIGHT<br/>= 0.7]
-        W2[β = HYBRID_KEYWORD_WEIGHT<br/>= 0.3]
+    subgraph Weights["RRF weights (configurable)"]
+        W1["HYBRID_SEMANTIC_WEIGHT = 0.7"]
+        W2["HYBRID_KEYWORD_WEIGHT = 0.3"]
     end
-    subgraph Fusion
-        RRF[Reciprocal Rank Fusion]
+    subgraph Fusion["Fusion"]
+        RRF["Weighted Reciprocal Rank Fusion<br/>k = 60"]
     end
     QVec --> Vec
-    QTerms --> Lex
+    QTerms --> Lex --> BM
     Vec --> RRF
-    Lex --> RRF
+    BM --> RRF
     W1 --> RRF
     W2 --> RRF
-    RRF --> Candidates[Fused Candidates]
+    RRF --> Candidates["Fused candidates (top_n)"]
+    Note["BM25 recall is bounded by the keyword fetch limit;<br/>there is no exhaustive lexical index."]

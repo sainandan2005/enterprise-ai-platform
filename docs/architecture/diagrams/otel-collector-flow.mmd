@@ -1,4 +1,5 @@
 %% 31. OpenTelemetry flow
 flowchart LR;
-    Backend -->|OTLP HTTP| Collector[otel-collector<br/>:4318]
-    Collector --> Jaeger
+    Backend["backend<br/>manual spans: retrieval.queries,<br/>retrieval.rerank, agent.prompt_build"] -->|"OTLP HTTP :4318"| Collector["otel-collector<br/>receiver: otlp http/grpc, batch processor"]
+    Collector -->|debug exporter| Logs[collector's own log output]
+    Note["No trace backend, no span storage.<br/>FastAPI auto-instrumentation is optional and<br/>not in the pinned requirements."] -.-> Collector

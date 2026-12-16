@@ -94,23 +94,117 @@ prompt, then opens the LLM stream directly. This keeps async generators out of
 LangGraph state (serializing a generator breaks it) and means the two chat
 endpoints share the exact same tool pipeline — only answer delivery differs.
 
-## Embedding dimension is verified at startup
+## Embedding dimension is checked at startup (but does not abort the process)
 
-On boot the backend queries the embedding service's `/health`, which reports
-the true dimension of the loaded model, and compares it with
-`EMBEDDING_DIMENSION`. A mismatch aborts startup with an explicit error.
-Rationale: a model swap that changes dimensionality would otherwise embed new
-documents into a Qdrant collection built for another space — retrieval quality
-collapses silently. Failing fast turns that into a configuration error at
-deploy time. If the service is not yet up during backend startup, the check
-is skipped (readiness endpoints report service state instead).
+On boot the backend queries the embedding service's `/health`, which reports the true
+dimension of the loaded model, and compares it with `EMBEDDING_DIMENSION`. Rationale:
+a model swap that changes dimensionality would otherwise embed new documents into a
+Qdrant collection built for another space — retrieval quality collapses silently.
 
-## Demo seed passwords
+What actually happens on mismatch: `Container.startup()` raises `RuntimeError`, but the
+FastAPI lifespan catches startup-dependency errors, logs them, and keeps serving.
+Readiness endpoints report datastore state, not the embedding dimension. So the check
+surfaces a problem in the logs but is **not** a fail-fast guard at this commit. Treat a
+mismatch as a deployment error: rebuild the Qdrant collection and reindex. If the
+embedding service is unreachable when the backend starts, the check is skipped
+(`reported = None`). See [Limitations](../limitations.md#operations-persistence-and-deployment).
 
-Seed accounts use `SEED_DEFAULT_PASSWORD` + `-<role>` suffixes (e.g.
-`...-administrator`). The variable must be set in `.env`; there is no usable
-default. Seed re-runs heal stale passwords to the current scheme instead of
-skipping existing users.
+## Demo seed passwords and what seeding covers
+
+Seed accounts use `SEED_DEFAULT_PASSWORD` + `-<role-lowercase>` suffixes (for example
+`...-administrator`). `SEED_DEFAULT_PASSWORD` is required when `APP_ENV` is not
+`development`; in development, an unset value generates a random one-time password for
+newly created accounts and prints it in the seed log. There is no repository placeholder
+fallback. Existing demo users are **never** modified by a seed re-run: changing the
+variable only affects accounts created afterwards, so rotate through the admin
+reset-password endpoint or recreate the account/volume.
+
+Seeding covers missing users, missing business rows (`ON CONFLICT DO NOTHING`), a
+MERGE-only Neo4j demo graph (existing graph data is preserved), and the eight sample
+documents. When the embedding service and Qdrant are reachable, the seeder chunks,
+embeds, and indexes the samples with stable `seed-*` IDs; a document is skipped only
+when its checksum/status are current and Qdrant actually holds points for it, so a
+fresh Qdrant volume or missing vectors are re-indexed on the next run. If either vector
+dependency is unavailable the seeder prints a skip message and leaves the documents
+pending; the backend still boots. Compose waits for the model services to be healthy
+before starting the backend, so the normal startup path indexes the corpus. See
+[Limitations § Seeding and demo data](../limitations.md#seeding-and-demo-data) and the
+README Quickstart.
+
+## Reindex updates the existing row in place
+
+`POST /api/v1/documents/{id}/reindex` replays the stored original bytes under
+`UPLOAD_DIR` into the same `Document` row. `IngestionService._replace_existing` embeds
+the new chunks under a staging document ID while the old vectors stay live, deletes the
+old generation, re-keys the staged points to the real ID (one retry), and only then
+commits the row with a bumped minor version. Failures before the swap keep the old
+vectors and the old row; a failure after the old vectors are removed keeps the staged
+generation under its staging ID for recovery and is logged. Seeded documents are
+indexed from `SAMPLE_DOCUMENTS` and have no stored original file, so reindex on
+`seed-*` rows returns "Original file is not stored" — re-run the seeder instead.
+
+## SQL guard: tokenizer + allowlist, not a regex
+
+`validate_sql` now tokenizes the statement (quote-aware) and enforces: a single
+`SELECT` (CTEs/`WITH` rejected), allowlisted business tables in `public`
+(`departments`, `employees`, `projects`, `revenue`, `leave_balances`), no app/auth
+tables or system catalogs, no comments/multiple statements/backslash escapes/dollar
+quotes, no `INTO`/DML/DDL/locking/transaction keywords, and no dangerous functions or
+identifier prefixes. `LIMIT` is appended when absent and clamped to 200 (`ALL` and
+larger values are replaced); `OFFSET` must be an integer literal. `discover_schema`
+uses the same allowlist. The raw-SQL REST route is Administrator-only. This is a
+lexical guard, not a full parser or read-only database role — there is no
+`statement_timeout`, and rows inside the business tables are not role-scoped. See
+[Limitations § Security boundaries](../limitations.md#security-boundaries).
+
+## Refresh tokens rotate; logout revokes both tokens
+
+`/auth/refresh` checks the refresh `jti` against `revoked_tokens`, issues a new pair,
+and records the old refresh `jti` in the same transaction, so replay (or a concurrent
+reuse) is rejected. `/auth/logout` accepts an optional `refresh_token` body alongside
+the Bearer access token, revokes both presented `jti`s, and requires at least one valid
+token; the Next.js logout route sends both cookies and clears them. Password reset still
+does not revoke existing tokens, and there is no rate limiting/lockout or session
+listing. The verify router is genuinely empty outside `development`/`staging`/`test`
+(default-deny, case-insensitive), and the document list/get endpoints mirror the Qdrant
+`allowed_roles` + `security_rank` ACL with empty roles failing closed. The filesystem
+guard now uses `Path.resolve` + `Path.is_relative_to`. See
+[Security](../security/README.md).
+
+## The evaluation baseline predates the latest metric fixes
+
+After `baseline.json` was recorded, evaluation changed: unit-bearing facts now use
+digit boundaries (`5 days` no longer matches `25 days`), claims/citations are scored
+against the exact selected/renumbered sources the model saw rather than raw retrieval,
+and optional-judge tuple handling was fixed. The committed baseline was intentionally
+not re-recorded (dataset hash and config fingerprint remain internally consistent), so
+a live run may differ from it for reasons unrelated to a regression. Re-record on the
+pinned stack before gating live numbers; CI only replays the recorded payload. See
+[Evaluation](../evaluation/README.md).
+
+## Compose and observability wiring were hardened
+
+Compose now binds all published ports to `127.0.0.1`, uses `scram-sha-256` (password
+auth) for PostgreSQL, pins images, waits for embedding/reranker health before the
+backend (and for the backend's `/api/v1/ready` body before the frontend), passes
+`NEXT_PUBLIC_API_BASE_URL` as a frontend build arg, adds `.dockerignore` files, points
+the backend's OTLP endpoint at the collector, and attaches `LogTap` to the backend
+logger. Prometheus scrapes only the backend and Qdrant; the Grafana provider path and
+datasource UID are fixed so the dashboard is provisioned, and the invalid log panel was
+replaced. OTel auto-instrumentation packages remain uninstalled: only manual spans are
+recorded and the collector still uses the `debug` exporter with no trace UI. See
+[Observability](../../README.md#observability) and
+[Limitations § Observability](../limitations.md#observability).
+
+## Frontend session and chat hardening
+
+Admin create/edit/reset now send a single JSON body and surface errors inside the
+modals. Login validates the `next` target to prevent open redirects. Middleware keeps a
+route open while a refresh cookie exists; API/streaming requests refresh once and
+replay on 401, and the logout route clears both tokens. Streamed chat supports
+Stop/cancel (aborting the request and resetting streaming state on New chat, switch, or
+unmount) and exposes Sources in a mobile overlay. These flows are covered by
+type-check, lint, and production build only — there is still no frontend test suite.
 
 ## The chat surface is one framed workspace, not three cards
 

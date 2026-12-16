@@ -1,9 +1,13 @@
-%% 21. Authorization flow
+%% 21. Authorization flow (RBAC + document metadata ACL)
 flowchart TD;
-    Req[Request arrives] --> JWT{Valid JWT?};
+    Req[Request arrives] --> JWT{Valid, unrevoked<br/>access JWT?}
     JWT -->|no| Reject[401 AUTHENTICATION_FAILED]
-    JWT -->|yes| RoleCheck{"user.role<br/>inverter<br/>allowed_roles"}
-    RoleCheck -->|no| Reject2[403 AUTHORIZATION_FAILED]
-    RoleCheck -->|yes| Admin{admin-role or access}
-    Admin -->|no| DocFilter["Filter docs by:<br/>department • allowed_roles • security_level"]
-    Filtered --> Apply["Filtered candidates proceed<br/>to retrieval"]
+    JWT -->|yes| Load[Load active user profile]
+    Load --> Guard{Does the route<br/>require roles?}
+    Guard -->|yes, role not allowed| Forbid[403 AUTHORIZATION_FAILED]
+    Guard -->|no, or allowed| Handler[Route handler]
+    Handler --> IsRag{Document retrieval<br/>or document metadata?}
+    IsRag -->|yes| QFilter["Qdrant filter (semantic AND keyword fetch):<br/>allowed_roles contains user.role<br/>AND security_rank <= role ceiling<br/>AND optional caller filters.<br/>GET /documents and /documents/{id} apply<br/>the same two conditions (empty roles fail closed)."]
+    QFilter --> Candidates[Only authorized chunks / metadata]
+    IsRag -->|SQL / GraphRAG| Unscoped["No row-level role filter:<br/>any authenticated user can ask;<br/>raw SQL REST and MCP raw SQL are Administrator-only;<br/>raw Cypher REST is Administrator-only, MCP raw Cypher has no role gate"]
+    Note["Administrator must also be listed in allowed_roles for documents.<br/>Password reset does not revoke tokens; no rate limiting."]

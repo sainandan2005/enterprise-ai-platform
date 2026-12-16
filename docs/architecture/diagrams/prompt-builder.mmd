@@ -1,13 +1,8 @@
-%% 13. Prompt builder: system prompt + retrieved evidence + question
+%% 13. Prompt builder: system prompt + retrieved evidence + supplementary results + question
 flowchart TB;
-    SP[System Prompt<br/>role, rules, hallucination policy]
-    Cchunks[Context chunks<br/>with citations]
-    Tool1[SQL / Graph / Calc results]
-    Q[User question]
-    Builder[Deterministic build_prompt]
-    Final[Final prompt → Groq]
-    SP --> Builder
-    Cchunks --> Builder
-    Tool1 --> Builder
-    Q --> Builder
-    Builder --> Final
+    SP["System prompt<br/>role, rules, hallucination / citation policy"] --> Builder["Deterministic build_prompt()"]
+    Cchunks["Context chunks<br/>with [Source N] labels"] --> Builder
+    Tools["SQL / Graph / Calculator<br/>supplementary tool results"] --> Builder
+    Q["User question"] --> Builder
+    Builder --> Final["Final prompt -> LLM endpoint<br/>(OpenAI-compatible; Groq default)"]
+    Note["Streaming path uses the same builder, then streams tokens."]

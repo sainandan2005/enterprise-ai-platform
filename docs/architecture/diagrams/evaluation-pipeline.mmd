@@ -1,7 +1,15 @@
-%% 27. Evaluation pipeline
+%% 27. Evaluation pipeline (dataset v2: 57 questions over 8 seeded documents)
 flowchart LR;
-    Dataset[benchmark dataset\n8 questions] --> Runner[evaluation.run]
-    Runner --> Metric[Recall@K / Precision@K / MRR / nDCG]
-    Runner --> Quality[groundedness • citation coverage • hallucination flag]
-    Metric --> Report[(evaluation_runs\nPostgreSQL)]
+    Dataset["retrieval_benchmark.json<br/>57 questions<br/>49 answerable + 8 unanswerable"] --> Runner["EvaluationService.run<br/>classify/plan trajectory + retrieval + answers"]
+    Runner --> Retrieval["Retrieval metrics<br/>Recall@8 / Precision@8 / Hit@1,3<br/>MRR / nDCG@8 (docs)<br/>chunk metrics via gold quotes"]
+    Runner --> Quality["Deterministic answer metrics (aligned to the<br/>exact selected/renumbered sources the model saw):<br/>answer_correctness, claim_faithfulness,<br/>groundedness, citation coverage/precision/recall,<br/>refusal_correctness, false_refusal_rate"]
+    Runner --> Agent["Agent metrics<br/>tool_correctness / precision / f1,<br/>exact_plan_match"]
+    Runner --> Ops["Operations<br/>latency, llm_calls, token_cost,<br/>token_cost_run_total"]
+    Retrieval --> Report[("evaluation_runs<br/>PostgreSQL<br/>config snapshot + fingerprint<br/>+ dataset hash + details")]
     Quality --> Report
+    Agent --> Report
+    Ops --> Report
+    Report --> Gate["backend/scripts/eval_gate.py<br/>compare to baseline.json"]
+    Gate -->|"CI: recorded replay"| CI["--metrics-file tests/evaluation/baseline.json --check-only<br/>(no LLM, no infra)"]
+    Gate -->|"manual live run"| Live["live benchmark against running stack<br/>seeder indexes the 8 seed-* docs"]
+    Note["The committed baseline predates the latest metric/context-alignment fixes<br/>and was not re-recorded; re-record on the pinned stack before gating live runs."]

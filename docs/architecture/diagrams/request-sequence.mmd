@@ -1,14 +1,27 @@
-%% 24. Request lifecycle sequence (one API call end-to-end)
+%% 24. Request lifecycle sequence (non-streaming POST /api/v1/chat)
 sequenceDiagram
-    autonumber;
-    User->>Frontend: ask question;
-    Frontend->>Backend: POST /api/v1/chat;
-    Backend->>Auth: verify JWT;
-    Auth-->>Backend: user profile;
-    Backend->>Agent: invoke(classify → plan → plan);
-    Agent->>Retriever: enhance → hybrid retrieve;
-    Retriever-->>Agent: citations+chunks;
-    Agent->>}Context: dedupe + trim + citation metadata;
-    Agent->>LLM: final prompt;
-    LLM-->>Frontend: SSE stream;
-    Frontend-->>User: streaming answer;
+    autonumber
+    User->>Frontend: ask question
+    Frontend->>Backend: POST /api/v1/chat (Bearer JWT)
+    Backend->>Auth: decode JWT, check revocation, load user
+    Auth-->>Backend: user profile
+    Backend->>Postgres: resolve/create conversation
+    Backend->>Agent: run(question, user, db)
+    Agent->>LLM: classify question into one category
+    LLM-->>Agent: category (keyword fallback on error)
+    Agent->>Agent: plan = fixed category -> tool list
+    Agent->>Retriever: (if enterprise_rag) retrieve with user profile
+    Retriever->>Qdrant: semantic + optional BM25 keyword fetch, both security-filtered
+    Qdrant-->>Retriever: candidates
+    Retriever->>Reranker: optional rerank of top pool
+    Reranker-->>Retriever: scored candidates
+    Retriever-->>Agent: top_k chunks + parent lookup + citations
+    Agent->>Agent: context engineering + build_prompt
+    Agent->>LLM: answer generation (complete)
+    LLM-->>Agent: answer text
+    Agent-->>Backend: state {answer, citations, tools_used}
+    Backend->>Postgres: persist messages + citations
+    Backend-->>Frontend: ApiResponse JSON
+    Frontend-->>User: rendered answer + citations
+
+    Note over User,Frontend: Streaming variant: POST /api/v1/chat/stream runs<br/>classify -> plan -> tools via run_pipeline(), then streams<br/>meta/delta/error/done SSE events; it skips the aggregate node.

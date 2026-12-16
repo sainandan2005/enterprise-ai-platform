@@ -1,7 +1,9 @@
-%% 16. SQL tool: what happens inside the box
+%% 16. SQL tool: tokenizer + allowlist guard
 flowchart LR;
-    Q[Question] --> Gen[LLM text-to-SQL<br/>schema-aware]
-    Gen --> Validate[SQL validator:<br/>reject writes / select-only<br/> ensures LIMIT present]
-    Validate -->|ok| Exec[(postgres.run<br/>GET only)]
-    Validate -->|bad| Rej[Reject → 422]
-    Exec --> Result[rows]
+    Q[Question] --> Gen[LLM text-to-SQL<br/>schema-aware, SELECT only requested]
+    Gen --> Validate["validate_sql (tokenizer + allowlist):<br/>single SELECT, CTEs/WITH rejected;<br/>tables limited to departments, employees, projects,<br/>revenue, leave_balances in public;<br/>app/auth tables, comments, INTO, DML/DDL/locking,<br/>dangerous functions rejected;<br/>LIMIT appended/clamped to 200"]
+    Validate -->|ok| Exec[(PostgreSQL as the<br/>application DB user)]
+    Validate -->|rejected| Rej[ValidationError -> 4xx envelope]
+    Exec --> Result[rows fetched, capped at 200]
+    Result --> Prompt[Formatted markdown table<br/>for the answer prompt]
+    Note["Lexical guard, not a full SQL parser: no read-only DB role,<br/>no statement_timeout; rows inside business tables are not role-scoped.<br/>Raw SQL over REST is Administrator-only; NL SQL is open but guarded."]

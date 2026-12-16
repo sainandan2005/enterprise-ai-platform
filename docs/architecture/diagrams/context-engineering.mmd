@@ -1,6 +1,8 @@
-%% 12. Context engineering: dedupe → citations → limit trim → prompt
+%% 12. Context engineering: select/dedupe -> label & cite -> limit trim
 flowchart TD;
-    Chunks[Retrieved chunks] --> |normalize| Dedup["Dedup:<br/>remove near-identical"]
-    Dedup --> Citations["Append citation metadata<br/>[Source 1], [Source 2], ..."]
-    Citations --> Trim["Trim to:<br/>max_context_tokens<br/>max_chunks_in_context"]
-    Trim --> Prompt[Prompt Builder input<br/>(LLM + context + question)]
+    Chunks["Retrieved chunks (ranked, top_k)"] --> Select["Near-duplicate removal<br/>take at most MAX_CHUNKS_IN_CONTEXT (8)"]
+    Select --> Parent["Replace child text with parent text<br/>when parent_texts has parent_id<br/>(currently identical to child text)"]
+    Parent --> Blocks["Build [Source N] blocks:<br/>title, source, section/page, body"]
+    Blocks --> Trim["Trim to MAX_CONTEXT_TOKENS (4000)<br/>first block truncated if oversized"]
+    Trim --> Prompt["Prompt Builder input<br/>(context + citations + question)"]
+    Trim --> Citations["Citation records<br/>document_id, chunk_id, title, source,<br/>section, page, excerpt"]

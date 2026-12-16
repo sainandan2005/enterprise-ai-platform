@@ -1,5 +1,7 @@
-%% 30. Metrics collection
+%% 30. Metrics collection (Prometheus scrapes only the backend and Qdrant)
 flowchart LR;
-    Backend["Backend events"] --> Registry[Prometheus counters/<br/> histograms / gauges]
-    Registry -->|scrape /api/v1/metrics| Prom[Prometheus]
-    Prom --> Graf[Grafana dashboards]
+    Backend["Backend events"] --> Registry["Prometheus client registry:<br/>HTTP requests/latency, retrieval latency/candidates,<br/>LLM tokens, tool invocations, rerank latency"]
+    Registry -->|"scrape GET /api/v1/metrics"| Prom["Prometheus :9090"]
+    QD[("Qdrant :6333/metrics")] -->|"scrape"| Prom
+    Prom -->|"uid=prometheus"| Graf["Grafana :3001<br/>datasource + starter dashboard provisioned"]
+    Note["Not scraped: embedding-service and reranker-service expose no /metrics;<br/>PostgreSQL/Neo4j need exporters/sidecars first.<br/>No alerting rules; AI-service metrics are a next step."]

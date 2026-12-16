@@ -1,6 +1,12 @@
-%% 28. observability end-to-end
+%% 28. Observability end-to-end (partial wiring — no trace UI)
 flowchart LR;
-    Server[backend] -->|logs| StructuredJSON
-    Server -->|metrics| Metrics[/api/v1/metrics/prom]
-    Prometheus --> Grafana
-    Server -->|traces| OTLPCollector --> Jaeger[/jaeger dashboard]
+    Server["backend"] -->|"JSON logs to stdout"| Stdout["stdout JSON logs<br/>correlation_id + request_id"]
+    Server -->|"LogTap on backend logger + access lines<br/>in-memory ring buffer, max 500"| Ring["GET /api/v1/admin/logs"]
+    Server -->|"Prometheus client"| Metrics[/GET /api/v1/metrics/]
+    Prometheus -->|"scrape"| Metrics
+    Qdrant[("Qdrant /metrics")] -->|"scrape"| Prometheus
+    Prometheus -->|"datasource uid=prometheus"| Grafana
+    Grafana -->|"starter dashboard provisioned from mounted tree"| Dash["Grafana dashboard<br/>(no alerting/SLOs)"]
+    Server -->|"manual OTLP HTTP spans"| OTLPCollector["otel-collector :4318"]
+    OTLPCollector -->|"debug exporter"| Debug["collector log output<br/>no trace storage or UI"]
+    Note["No /metrics from embedding or reranker services.<br/>PostgreSQL/Neo4j scrape jobs removed (no exporter).<br/>FastAPI OTel auto-instrumentation packages not installed."]

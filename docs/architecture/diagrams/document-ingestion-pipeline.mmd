@@ -1,10 +1,11 @@
-%% 4. Document ingestion pipeline — what happens after POST /api/v1/documents
-stateDiagram-v2;
+%% 4. Document ingestion pipeline — uploads and (since the demo fix) the seeded corpus
+stateDiagram-v2
     [*] --> Uploaded
-    Uploaded --> Validated: type + size + integrity checks
-    Validated --> Chunking: parsed via file-type adapter
-    Chunking --> ParentChild: recursive chunker splits doc
-    ParentChild --> Metadata: per-chunk metadata injected (department, country, etc.)
-    Metadata --> Embedding: embedded by embedding-service (BGE)
-    Embedding --> Qdrant: upserted into enterprise-documents
-    Qdrant --> Indexed: searchable for retrieval
+    Uploaded --> Validated: multipart parse, extension whitelist + size limit
+    Validated --> Parsed: Txt / Markdown / PDF / DOCX parser; corrupt files rejected
+    Parsed --> Chunked: recursive token chunker; metadata + parent_id per chunk
+    Chunked --> Embedded: embedding-service /embed (BGE-small-en-v1.5)
+    Embedded --> Stored: Qdrant upsert + PostgreSQL document row (status indexed)
+    Stored --> Indexed: searchable for retrieval
+    Indexed --> [*]
+    note right of Uploaded: POST /api/v1/documents runs this pipeline for each upload.<br/>python -m app.seed runs the same pipeline for the 8 samples with stable seed-* IDs<br/>when Qdrant + embedding-service are reachable (idempotent; pending docs retried).

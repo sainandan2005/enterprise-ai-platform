@@ -1,13 +1,14 @@
 %% 18. Neo4j schema (seeded demo structure)
 graph TD;
-    subgraph Nodes
-        Emp[Employee<br/>sample: Alice Chen, Bob Kumar]
-        Dept[Department<br/>Engineering, Finance, HR]
-        Proj[Project<br/>RAG Platform]
-        Tech[Technology<br/>PostgreSQL, Qdrant, Neo4j]
-    end
+    Emp["Employee<br/>Alice Chen, Bob Kumar, ..."]
+    Dept["Department<br/>Engineering, Finance, HR"]
+    Proj["Project<br/>RAG Platform, Q2 Financial Close"]
+    Tech["Technology<br/>PostgreSQL, Qdrant, Neo4j"]
     Emp -->|REPORTS_TO| Emp
     Emp -->|BELONGS_TO| Dept
+    Emp -->|MANAGES| Dept
+    Emp -->|MANAGES| Proj
     Emp -->|WORKS_ON| Proj
     Proj -->|USES| Tech
-    Emp -->|MANAGES| Proj
+    Proj -->|DEPENDS_ON| Tech
+    Note["Seed MERGEs these demo nodes/edges by natural key when Neo4j is reachable;<br/>it never deletes existing graph data (no DETACH DELETE).<br/>GraphRAG uses LLM-generated, regex-guarded Cypher only."]

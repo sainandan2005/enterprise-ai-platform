@@ -1,18 +1,12 @@
-%% 8. Query enhancement pipeline (optional; one per config knob)
+%% 8. Query enhancement pipeline (optional; each stage independent; all off by default)
 flowchart LR;
-    Q[Query]
-    Qw[rewrite enabled?]
-    Qe[expansion enabled?]
-    Qm[multi_query enabled?]
-    Qh[HyDE enabled?]
-    Any{Any enabled?}
-    End["queries_executed[]"]
-    Q --> Qw -->|yes| Applyrw[Apply step]
-    Qw --> Qe -->|yes| Applyex[Apply step]
-    Qe --> Qm -->|yes| Applymq[Apply step]
-    Qm --> Qh -->|yes| Applyh[Apply step]
-    Applyrw --> End
-    Applyex --> End
-    Applymq --> End
-    Applyh --> End
-    Any -->|"no off"| End
+    Q["Original query"] --> R{"QUERY_REWRITE_ENABLED?"}
+    R -->|"yes"| RW["Rewrite (LLM)"] --> E{"QUERY_EXPANSION_ENABLED?"}
+    R -->|"no"| E
+    E -->|"yes"| EX["Expansion (LLM)"] --> M{"MULTI_QUERY_ENABLED?"}
+    E -->|"no"| M
+    M -->|"yes"| MQ["Multi-query variants (LLM)"] --> H{"HYDE_ENABLED?"}
+    M -->|"no"| H
+    H -->|"yes"| HY["HyDE passages (LLM)"] --> Out["queries_executed[]"]
+    H -->|"no"| Out
+    Out --> Note["Each enabled stage degrades to the original query on failure.<br/>Stages are recorded in the RetrievalTrace."]

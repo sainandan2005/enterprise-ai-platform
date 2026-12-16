@@ -1,40 +1,136 @@
 # Frequently Asked Questions
 
+### Is this production-ready?
+
+No. It is a **reference architecture and portfolio project** — a working, tested
+implementation used to reason about architecture, evaluation, and delivery trade-offs.
+It is not production-hardened: there is no multi-tenancy, the SQL guard is a lexical
+allowlist rather than a read-only database role, the Cypher guard is regex-based, MCP
+identity is caller-asserted, observability is partial, and Compose is a
+single-workstation topology. See
+[Limitations and non-goals](../limitations.md) for the full list.
+
 ### Why FastAPI?
-Async-first, typed validation with Pydantic, auto OpenAPI docs, and a huge AI ecosystem — matches the architecture's "stable interfaces" principle.
+
+Async-first, typed validation with Pydantic, auto-generated OpenAPI docs, and a large
+AI ecosystem — it fits the architecture's "stable interfaces" principle. Embedding and
+reranker are also small FastAPI apps; MCP servers use the MCP Python SDK's `FastMCP`
+for stdio tool exposure.
 
 ### Why Qdrant?
-Purpose-built vector store with payload filtering, hybrid search support, self-hosting, and a clean async Python client. pgvector was considered but the project deliberately separates structured data from vector search.
+
+Purpose-built vector store with payload filtering, self-hosting, and a clean async
+Python client. The project deliberately separates structured data (PostgreSQL) from
+vector search (Qdrant); hybrid lexical ranking is done in the backend rather than by
+Qdrant's built-in sparse vectors.
 
 ### Why Neo4j?
-Relationship reasoning (reporting lines, project ownership, tech dependencies) is the platform's GraphRAG pillar — graph traversal beats document retrieval for multi-hop questions.
+
+Relationship reasoning (reporting lines, project ownership, technology dependencies) is
+the platform's GraphRAG pillar. Graph traversal answers structural questions that
+document similarity handles poorly.
 
 ### Why Hybrid Search?
-Semantic + BM25 lexical complements: exact identifiers ("RAG-101"), error codes, and rare product names match better with keywords; meaning matches better with vectors. RRF merges the two without score calibration.
+
+Semantic and BM25 lexical signals complement each other: exact identifiers ("RAG-101"),
+error codes, and rare product names match better with keywords; meaning matches better
+with vectors. Weighted Reciprocal Rank Fusion merges the two rankings without
+calibrating score distributions. Hybrid is the default; `vector` is the only other
+built-in strategy, and `keyword` is not separately selectable.
 
 ### Why LangGraph?
-Explicit stateful workflows (classify → plan → execute → aggregate) instead of ad-hoc chains: deterministic branching, tool orchestration, retry support, and inspectable state.
+
+An explicit state machine (classify → plan → execute tools → aggregate) instead of an
+ad-hoc chain: the tool plan is visible, each node has one responsibility, and the
+`RetrievalTrace` plus `/retrieval/explain` make decisions inspectable. Transient tool
+retries happen inside tool execution, not as a graph cycle. Streaming bypasses the
+`aggregate` node and streams the final answer directly from the same tool pipeline.
 
 ### Why GraphRAG?
-Questions like "who manages the RAG Platform?" are structural — they need edge traversal, not similarity. GraphRAG supplies validated Cypher read-only retrieval from Neo4j.
+
+Questions like "who manages the RAG Platform?" are structural — they need edge
+traversal, not similarity. GraphRAG uses LLM-generated Cypher gated by a regex
+read-only guard against a seeded Neo4j graph. The guard is best-effort; see
+[Limitations](../limitations.md#security-boundaries).
 
 ### Why MCP?
-Standardizes how AI clients call tools (discoverable interfaces, loose coupling). The platform ships RAG/SQL/Graph/Filesystem MCP servers on the Python SDK.
+
+It standardises how AI clients call tools (discoverable interfaces, loose coupling). The
+platform ships RAG / SQL / Graph / Filesystem MCP servers over **stdio** using the MCP
+Python SDK. They are local processes that use the application container in-process —
+not containers, not REST clients. Identity is supplied by the caller via `user_email`
+and is not authenticated with Bearer tokens; treat them as trusted-local integrations.
 
 ### Why separate embedding and reranker services?
-Isolation: swapping BGE for another model only touches one container + one config value; backend stays lightweight and model-agnostic; batch processing lives beside the model.
+
+Isolation: swapping or scaling a model touches one service and a config value rather
+than the backend; the backend stays lightweight; batch inference lives beside the
+model. Both are FastAPI services exposing `/health` plus `/embed` or `/rerank`.
 
 ### Why Context Engineering?
-The quality of the context determines answer quality. Dedupe, ordering, trimming, and citations are a dedicated subsystem — the LLM never receives raw retrieval output.
+
+Context quality drives answer quality. Dedupe, ordering, token/chunk limits, and
+`[Source N]` citations are a dedicated subsystem, so the model receives a bounded,
+labelled evidence block plus supplementary tool results — not raw retrieval output.
 
 ### Why not fine-tune or send the whole document to the LLM?
-Token cost, latency, and hallucination risk. Retrieval narrows to the most relevant chunks; the LLM reasons over that focused context. Fine-tuning can't fix retrieval gaps.
+
+Token cost, latency, and hallucination risk. Retrieval narrows to the most relevant
+chunks; the model reasons over that focused context. Fine-tuning cannot fix retrieval
+gaps.
 
 ### Why metadata filtering?
-Security-by-design: `allowed_roles` + `security_level` on every chunk, enforced at the Qdrant filter layer so unauthorized content never reaches context — least privilege before the LLM.
+
+Security-by-design for documents: `allowed_roles` and a per-role `security_rank`
+ceiling live on every chunk and are enforced in the Qdrant filter for both semantic and
+keyword candidate queries, so unauthorized chunks never reach the prompt. This covers
+document retrieval only; SQL and GraphRAG results are not role-scoped.
 
 ### How is security enforced?
-JWT auth, RBAC gates on routes, document metadata filters, read-only SQL/Cypher validation, sandboxed filesystem access, per-call MCP identity resolution, and secrets only via `.env`.
+
+JWT auth with rotating refresh tokens (revoked on logout), RBAC route guards, Qdrant
+metadata filters for document retrieval mirrored by the document list/get endpoints,
+a tokenizer + business-table allowlist SQL guard with `LIMIT` clamping (raw SQL is
+Administrator-only), regex-based Cypher validation, an `is_relative_to` upload-root
+check for filesystem reads, caller-asserted MCP identity resolved to a least-privilege
+fallback, and secrets only via `.env`. Missing pieces include rate limiting,
+password-reset token revocation, row-level scoping of SQL/GraphRAG results, and real
+MCP authentication. See
+[Limitations § Security boundaries](../limitations.md#security-boundaries).
+
+### Does it remember conversations?
+
+No. Chat messages, citations, and conversations are persisted and can be listed, read,
+and deleted, but prior turns are not sent to the model. Each question is classified and
+answered independently.
 
 ### How are retrieval metrics calculated?
-Recall@K / Precision@K / MRR / nDCG over the evaluation dataset; groundedness, citation coverage, and hallucination flags over generated answers — deterministic, stored per run in PostgreSQL.
+
+Document retrieval is scored against expected document IDs: Precision@K, Recall@K,
+Hit@1, Hit@3, MRR, nDCG@K (K=8). Chunk retrieval is scored against verbatim gold
+quotes: a chunk is relevant when it contains a quote, and chunk nDCG credits each gold
+quote once at the rank of the first covering chunk. Answer quality adds deterministic
+required-fact coverage, claim faithfulness, groundedness, and citation precision/recall;
+abstention and agent tool-choice metrics cover the rest. The dataset is 57
+hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents, and
+runs are stored in PostgreSQL with config and dataset fingerprints. See
+[Evaluation](../evaluation/README.md).
+
+### Does CI run the evaluation?
+
+CI runs the deterministic metric/planner tests and replays the **recorded** baseline
+(`eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`). It does
+not run the live LLM benchmark or gate on live metrics; that is a manual step against
+a running stack and seeded corpus. The committed baseline predates the latest metric
+fixes and was not re-recorded, so re-record it before gating a live run on it.
+
+### Does a fresh `docker compose up` give me a searchable corpus?
+
+Yes. The seeder creates demo users and business rows, MERGEs the Neo4j demo graph
+without deleting existing data, and chunks/embeds/indexes the eight sample documents
+into Qdrant when the embedding service and Qdrant are reachable. Compose waits for the
+model services to be healthy before starting the backend, so the normal path produces
+a searchable corpus; re-running the seeder is idempotent and fills missing vectors.
+If indexing was skipped because infra was unavailable, re-run `python -m app.seed`.
+Existing demo passwords are never reset by seeding; see
+[Limitations § Seeding and demo data](../limitations.md#seeding-and-demo-data).

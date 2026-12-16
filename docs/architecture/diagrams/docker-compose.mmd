@@ -1,6 +1,40 @@
-%% 23B. Docker compose service dependency graph with healthchecks
+%% 23B. Docker Compose service dependency graph (10 containers, one shared network)
 flowchart TB;
-    backend -->|depends| postgresql & qdrant & neo4j & embedding
-    frontend -->|depends_on| backend
-    prometheus -->|scrapes| backend
-    grafana -->|reads dashboards| prometheus
+    subgraph Data["Datastores (127.0.0.1-bound ports, pinned images)"]
+        PG[postgres<br/>host 5433, scram-sha-256]
+        QD[qdrant v1.12.1<br/>6333 / 6334]
+        NJ[neo4j 5-community<br/>7474 / 7687]
+    end
+    subgraph AI["AI services (FastAPI)"]
+        EMB[embedding-service<br/>8001, health-gated]
+        RR[reranker-service<br/>8002, health-gated]
+    end
+    subgraph App["Application"]
+        BE[backend<br/>8000<br/>seeds + indexes sample docs, then uvicorn]
+        FE[frontend<br/>3000<br/>build arg NEXT_PUBLIC_API_BASE_URL]
+    end
+    subgraph Obs["Observability"]
+        PROM[prometheus<br/>9090, scrapes backend + Qdrant]
+        GRAF[grafana<br/>3001 -> 3000, provisioned dashboard]
+        OTEL[otel-collector<br/>4318, debug exporter]
+    end
+    subgraph Ext["External"]
+        LLM[OpenAI-compatible LLM endpoint]
+    end
+
+    BE -->|"depends_on: healthy"| PG
+    BE -->|"depends_on: healthy"| QD
+    BE -->|"depends_on: healthy"| NJ
+    BE -->|"depends_on: healthy"| EMB
+    BE -->|"depends_on: healthy"| RR
+    BE -->|"depends_on: started"| OTEL
+    BE --> LLM
+    FE -->|"depends_on: healthy (/ready)"| BE
+    GRAF -->|"depends_on: healthy"| PROM
+    PROM -->|"scrapes /api/v1/metrics"| BE
+    PROM -->|"scrapes /metrics"| QD
+    BE -->|"OTLP HTTP 4318"| OTEL
+
+    %% backend, postgres, qdrant, neo4j, embedding, reranker, frontend, prometheus,
+    %% grafana have healthchecks; otel-collector does not (service_started).
+    %% .dockerignore files keep .env, caches, data, tests out of build contexts.

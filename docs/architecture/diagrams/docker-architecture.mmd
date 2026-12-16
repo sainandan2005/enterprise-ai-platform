@@ -1,13 +1,32 @@
-%% 22. Docker topology: all services isolated, one shared network
+%% 22. Docker topology: 10 containers on one shared bridge network (eap)
+%% All published host ports are bound to 127.0.0.1; images pinned; postgres scram-sha-256.
 flowchart TB;
-    FE[frontend<br/>port 3000]
-    Backend[backend<br/>port 8000]
-    Embed[embedding-service<br/>8001]
-    Rank[reranker-service<br/>8002]
-    DBs[postgres • qdrant • neo4j]
-    Obs[prometheus • grafana • otel-collector]
-    FE --> Backend
-    Backend --> Embed
-    Backend --> Rank
-    Backend --> DBs
-    Backend --> Obs
+    subgraph App["Application"]
+        FE["frontend :3000"]
+        BE["backend :8000"]
+    end
+    subgraph AI["AI services (FastAPI)"]
+        EMB["embedding-service :8001"]
+        RR["reranker-service :8002"]
+    end
+    subgraph Data["Datastores"]
+        PG[("postgres :5432 (host 5433)")]
+        QD[("qdrant :6333 / :6334")]
+        NJ[("neo4j :7474 / :7687")]
+    end
+    subgraph Obs["Observability"]
+        PROM["prometheus :9090"]
+        GRAF["grafana :3001 -> :3000"]
+        OTEL["otel-collector :4318"]
+    end
+    FE -->|"waits for healthy"| BE
+    BE -->|"health-gated"| EMB
+    BE -->|"health-gated"| RR
+    BE -->|"health-gated"| PG
+    BE -->|"health-gated"| QD
+    BE -->|"health-gated"| NJ
+    PROM -->|"scrapes backend"| BE
+    PROM -->|"scrapes qdrant"| QD
+    GRAF -->|"healthy prometheus"| PROM
+    BE -->|"OTLP HTTP"| OTEL
+    Note["Development credentials remain (eap/eap, Grafana fallback admin).<br/>No TLS/reverse proxy; single host. Backend healthcheck = /api/v1/ready body check."]

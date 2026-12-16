@@ -1,7 +1,9 @@
-%% 29. Structured logging pipeline (FR-041)
+%% 29. Structured logging pipeline (JSON to stdout + in-memory admin ring buffer)
 flowchart LR;
-    Req[Request] -->|new_correlation_id| Log
-    QDrant[Database / Qdrant / Neo4j calls] --> traced
-    LLM[LLM calls] --> traced
-    traced --> StdoutJSON["Logstash → emit with correlation_id"]
-    StdoutJSON --> Admin["GET /api/v1/admin/logs"]
+    Req[HTTP request] -->|x-request-id or new UUID| Ctx[set request_id + correlation_id]
+    Ctx --> Log["get_logger(...).info / error<br/>JsonFormatter fields: timestamp, level, service,<br/>message, correlation_id, request_id, extra"]
+    Log --> Stdout[stdout JSON lines]
+    Log --> Tap["LogTap handler attached to backend logger"]
+    Tap --> Ring[RECENT_LOGS deque, max 500]
+    Ring --> Admin[GET /api/v1/admin/logs<br/>Administrator; last 200, optional ?level=]
+    Note["No central log store.<br/>Buffer is volatile and lost on restart."]

@@ -67,10 +67,10 @@ score above 1.0.
 | Metric | What it measures |
 |---|---|
 | `answer_correctness` | share of structured `required_facts` stated in the answer |
-| `claim_faithfulness` | share of answer claims supported by retrieved context |
+| `claim_faithfulness` | share of answer claims supported by the exact sources the model saw |
 | `answer_relevancy` | content-word overlap between question and answer |
-| `groundedness` | share of answers with at least one citation that resolves to a retrieved source |
-| `citation_coverage` | share of required facts present in the cited chunks |
+| `groundedness` | share of answers with at least one citation that resolves to a source the model saw |
+| `citation_coverage` | share of required facts present in the cited sources (aligned to the selected/renumbered context) |
 | `citation_precision` | share of cited sources that contain a fact the answer actually asserts |
 | `citation_recall` | share of asserted facts that appear in some cited source |
 | `potential_hallucination_rate` | answers asserting a required fact absent from all retrieved context |
@@ -148,9 +148,10 @@ support, and data retention.
 ## Running
 
 ```bash
-# Trigger a run
+# Trigger a run (Administrator or Engineering)
 curl -X POST http://localhost:8000/api/v1/evaluation/run \
   -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
   -d '{"name":"hybrid-vs-vector","config_overrides":{"retrieval_strategy":"hybrid"}}'
 
 # Inspect
@@ -160,6 +161,24 @@ curl http://localhost:8000/api/v1/evaluation/benchmarks -H "Authorization: Beare
 
 Each run persists: name, full model/config snapshot, config fingerprint, dataset
 hash, metrics, per-question details, and latency.
+
+A live run needs the full stack, an LLM API key, and the benchmark's eight `seed-*`
+documents indexed in Qdrant. `python -m app.seed` now indexes those sample documents
+when Qdrant and the embedding service are reachable, and Compose waits for both model
+services to be healthy before starting the backend, so the normal `docker compose up
+-d` path prepares the expected corpus (idempotent; re-run the seeder if indexing was
+skipped). See
+[Limitations § Seeding and demo data](../limitations.md#seeding-and-demo-data).
+
+> **Baseline staleness:** `backend/tests/evaluation/baseline.json` was recorded before
+> the latest evaluation fixes — unit-bearing fact-boundary matching, context alignment
+> (claims/citations scored against the sources the model actually saw), and corrected
+> optional-judge handling. It was deliberately kept as the recorded artifact and was
+> **not** re-recorded, so a live run against it can differ or fail a tolerance for
+> reasons unrelated to a regression. Regenerate the baseline on the pinned stack
+> (`python scripts/eval_gate.py --update-baseline` after a `--repeats` run) before
+> treating live comparisons as a quality gate. The deterministic CI replay still
+> verifies the gate wiring against the committed payload.
 
 ## Gate
 
@@ -175,6 +194,14 @@ python scripts/eval_gate.py --metrics-file a.json --metrics-file b.json  # avera
 `--metrics-file` replays a payload shaped like the baseline (`metrics` plus
 `dataset_hash` and `config_fingerprint`), so the gate itself is exercised in CI
 without Postgres, Qdrant, or a model. It never writes the baseline.
+
+**CI runs the replay, not the benchmark.** The Eval Quality Gate workflow runs five
+deterministic test modules and then
+`python scripts/eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`.
+It does not call an LLM, does not retrieve from Qdrant, and does not gate on live
+metrics. A live gate is a manual run from `backend/` against a running, seeded stack
+(`python scripts/eval_gate.py`, optionally `--repeats N`); the commented-out
+`live-benchmark` job in the workflow is not active.
 
 ### Repeat and average
 
@@ -207,7 +234,7 @@ The gate fails when:
 
 The baseline is only written with `--update-baseline`. It lives in
 `backend/tests/evaluation/baseline.json` and must be regenerated on the pinned
-production stack after a dataset or model change.
+reference stack after a dataset or model change.
 
 The committed baseline is a `--repeats 2` recording. It is a pair rather than a
 triple because a third repeat would not fit in the free tier's daily token cap

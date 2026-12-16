@@ -1,19 +1,26 @@
-%% 25. Chat request lifecycle
-sequenceDiagram NOTE enable unmarshal perennial verb strings
-
+%% 25. Chat request lifecycle (SSE stream; non-streaming adds the aggregate node)
+sequenceDiagram
+    actor User
     User->>Frontend: type message
-    Frontend->>Backend: POST /api/v1/chat/stream
-    Backend->>Auth: bearer token
+    Frontend->>Backend: POST /api/v1/chat/stream (Bearer JWT)
+    alt access token expired/invalid
+        Frontend->>Backend: POST /api/auth/refresh (httpOnly refresh cookie), replay stream once on 401
+    end
+    Backend->>Auth: verify JWT + revocation, load user
     Auth-->>Backend: user profile
-    Backend->>Agent: state=question, user, conversation_id
-    Agent->>Classifier: classify question
-    Classifier-->>Agent: category
-    Agent->>Planner: select minimal plan
-    Planner-->>Agent: tool list
-    Agent->>¬ToolExecutor: invoke tools
-    ToolExecutor-->>Agent: results
-    Agent->>ContextEng: assemble context (only retrieved chunks...)
-    ContextEng-->>Agent: payload
-    Agent->>LLM: build_prompt
-    LLM-->>Frontend: stream tokens
-    Frontend-->>User: rendered answer + citations
+    Backend->>Postgres: get or create conversation (owner only)
+    Backend->>Agent: run_pipeline(question, user, db)
+    Agent->>Agent: classify (LLM, heuristic fallback)
+    Agent->>Agent: plan (fixed category -> tools)
+    Agent->>Agent: execute planned tools (retry once on transient errors)
+    Agent-->>Backend: state {classification, tools_used, citations, context}
+    Backend->>Frontend: SSE meta {conversation_id, request_id, classification, tools_used, citations}
+    Backend->>LLM: build_prompt + stream(system, user)
+    loop tokens until done or client Stop
+        LLM-->>Backend: delta
+        Backend-->>Frontend: SSE delta
+    end
+    Backend->>Postgres: persist user + assistant messages (citations, request_id)
+    Backend-->>Frontend: SSE done
+    Frontend-->>User: rendered answer, cited/retrieved sources (mobile overlay)
+    Note over Agent: Prior messages are NOT read as memory.<br/>Stop/cancel aborts the request (AbortController) and resets streaming state.<br/>Non-streaming /chat runs aggregate -> complete().

@@ -1,11 +1,16 @@
-%% 15. Tool routing: source-of-truth-first
+%% 15. Tool routing: fixed category -> minimal plan (source-of-truth-first)
 flowchart TD;
     Q[User question] --> C{Agent classifies}
-    C -->|structured| SQL[SQL tool]
-    C -->|relationship| Graph[GraphRAG]
-    C -->|documents| RAG[Enterprise RAG]
-    C -->|arithmetic| Calc[Calculator]
-    C -->|multi| Both[SQL + RAG]
-    C -->|other| None[General conversation]
-    Both --> SQL
-    Both --> RAG
+    C -->|enterprise_documents| RAG[enterprise_rag<br/>+ filesystem first if question<br/>mentions file/upload]
+    C -->|structured_data| SQL[sql]
+    C -->|relationship_query| Rel[graphrag + enterprise_rag]
+    C -->|calculation| Calc[calculator]
+    C -->|multi_source| Both[sql + enterprise_rag]
+    C -->|general_conversation| None[no tools]
+    RAG --> Prompt[Context engineering + prompt]
+    SQL --> Prompt
+    Rel --> Prompt
+    Calc --> Prompt
+    Both --> Prompt
+    None --> Prompt
+    Prompt --> Answer[LLM answer + citations / tool results]

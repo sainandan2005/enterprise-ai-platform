@@ -1,8 +1,11 @@
-%% 5. Recursive chunker preserves paragraphs & headings
+%% 5. Recursive token chunker: structural blocks -> parents -> children
 flowchart TD;
-    Document[Document text<br/>headings + paragraphs] --> TokenCount[Token counter<br/>configurable size]
-    TokenCount --> Boundary{"Size exceeded?"}
-    Boundary -->|yes| Split[Split at paragraph boundary<br/>respects heading hierarchy]
-    Boundary -->|no| ChunkReady[Chunk with:<br/>document_id • chunk_id • parent_id]
-    Split -->|yes| Recursive[Continue recursively]
-    Recursive --> ChunkReady
+    Doc["Document text<br/>headings + paragraphs"] --> Units["Split into structural units<br/>(section heading, block, char offset)"]
+    Units --> Buffer["Buffer blocks per section<br/>while token count <= CHUNK_SIZE (512)"]
+    Buffer --> Size{"Block alone<br/>exceeds chunk size?"}
+    Size -->|"no"| Parent["Parent block<br/>(<= chunk_size tokens)"]
+    Size -->|"yes"| Split["_split_by_tokens: token windows<br/>of chunk_size with overlap"]
+    Split --> Parent
+    Parent --> Child["One child chunk per parent<br/>parent_id = uuid of parent<br/>child text == parent text"]
+    Child --> Meta["Chunk metadata: document_id, chunk_id,<br/>parent_id, section, page"]
+    Note["At this commit every parent has exactly one child,<br/>so parent expansion returns the same text.<br/>See docs/limitations.md."]

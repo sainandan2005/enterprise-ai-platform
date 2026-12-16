@@ -4,7 +4,7 @@ flowchart TB;
         Router[FastAPI Routers<br/>auth • chat • documents • retrieval<br/>sql • graph • evaluation • admin • verify]
         Resp[Error envelope<br/>+ ApiResponse wrapper]
     end
-    subgraph Core["service core"]
+    subgraph Core["Service core"]
         Cfg[config<br/>pydantic-settings]
         Sec[security<br/>JWT + RBAC]
         Obses[observability<br/>logs, metrics, tracing]
@@ -18,6 +18,7 @@ flowchart TB;
         DB[database<br/>SQLAlchemy models]
         Graph[graph<br/>Neo4j client]
         Eval[evaluation<br/>benchmark service]
+        MCP[mcp<br/>stdio servers using<br/>the same container]
     end
     subgraph Infra["Data stores"]
         PG[(PostgreSQL)]
@@ -26,11 +27,14 @@ flowchart TB;
     end
     Router --> Core --> Business
     Agents -->|"classify & orchestrate"| Retrieval
-    Retrieval -->|"strategy.execute"| RAG
+    Retrieval -->|"strategy.retrieve"| RAG
     Retrieval --> Rerank
     RAG --> Embed --> QD
     Retrieval --> QD
     Agents --> DB --> PG
     Agents --> Graph --> NJ
-    Agents --> GroqLLM[Groq API]
+    Agents --> LLM[OpenAI-compatible LLM endpoint<br/>Groq default]
     Eval --> Retrieval
+    MCP --> Agents
+    MCP --> Retrieval
+    MCP --> RAG

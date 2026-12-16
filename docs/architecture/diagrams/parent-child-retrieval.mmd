@@ -1,7 +1,9 @@
-%% 10. Parent-child retrieval — returns parents when children are found
+%% 10. Parent-child retrieval — plumbing exists, expansion is currently ineffective
 flowchart TD;
     Hit["Child chunk hit<br/>parent_id = X"]
-    Store[Fetch Parent text<br/>from Qdrant keyed by parent_id]
-    Prompt["Context engineer injects:<br/>parent title + parent body"]
-    Answer[LLM uses expanded context]
-    Hit --> Store --> Prompt --> Answer
+    Store["fetch_parent_texts: scroll chunks<br/>sharing parent_id X"]
+    Note["At this commit the chunker emits one child<br/>per parent, with child text == parent text.<br/>So the joined 'parent' text is identical to<br/>the retrieved child: no extra context."]
+    Prompt["ContextEngineer injects<br/>parent text (same as child)"]
+    Answer["LLM sees the same evidence<br/>as without expansion"]
+    Hit --> Store --> Note --> Prompt --> Answer
+    Fix["Next: build parents larger than children<br/>(or emit multiple children per parent)"]
