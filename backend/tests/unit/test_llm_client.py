@@ -156,7 +156,13 @@ def test_custom_base_url_is_used_for_complete_and_stream():
         if payload.get("stream"):
             return httpx.Response(
                 200,
-                text='data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n',
+                text=(
+                    'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
+                    # Some OpenAI-compatible gateways (e.g. TokenRouter) finish
+                    # with a usage-only frame whose choices list is empty.
+                    'data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\n'
+                    'data: [DONE]\n\n'
+                ),
                 headers={"content-type": "text/event-stream"},
             )
         return httpx.Response(200, json=_OK_BODY)

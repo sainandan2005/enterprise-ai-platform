@@ -252,10 +252,19 @@ class GroqLLM(LLMProvider):
                     break
                 try:
                     chunk = json.loads(data)
-                    delta = chunk["choices"][0].get("delta", {}).get("content")
+                    if not isinstance(chunk, dict):
+                        continue
+                    # OpenAI-compatible gateways may send usage-only frames
+                    # (``choices: []``) at the end of a stream. Treat those as
+                    # normal no-content frames instead of crashing the stream.
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    choice = choices[0] or {}
+                    delta = (choice.get("delta") or {}).get("content")
                     if delta:
                         yield delta
-                except (KeyError, json.JSONDecodeError):
+                except (KeyError, TypeError, json.JSONDecodeError):
                     continue
 
         try:
