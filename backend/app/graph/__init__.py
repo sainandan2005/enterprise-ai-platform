@@ -6,6 +6,45 @@ from app.observability import get_logger
 
 logger = get_logger()
 
+# Demo org graph. Every node and relationship is MERGEd so re-running the
+# seeder is idempotent and never deletes user-created graph data.
+SEED_CYPHER = """
+MERGE (eng:Department {name: 'Engineering'})
+MERGE (fin:Department {name: 'Finance'})
+MERGE (hr:Department {name: 'HR'})
+MERGE (alice:Employee {email: 'admin@corp.local'})
+SET alice.name = coalesce(alice.name, 'Alice Chen')
+MERGE (bob:Employee {email: 'eng@corp.local'})
+SET bob.name = coalesce(bob.name, 'Bob Kumar')
+MERGE (carol:Employee {email: 'finance@corp.local'})
+SET carol.name = coalesce(carol.name, 'Carol Diaz')
+MERGE (dan:Employee {email: 'employee@corp.local'})
+SET dan.name = coalesce(dan.name, 'Dan Smith')
+MERGE (erin:Employee {email: 'hr@corp.local'})
+SET erin.name = coalesce(erin.name, 'Erin Walsh')
+MERGE (rag:Project {name: 'RAG Platform'})
+MERGE (finq2:Project {name: 'Q2 Financial Close'})
+MERGE (pg:Technology {name: 'PostgreSQL'})
+MERGE (qd:Technology {name: 'Qdrant'})
+MERGE (nj:Technology {name: 'Neo4j'})
+MERGE (alice)-[:MANAGES]->(eng)
+MERGE (alice)-[:MANAGES]->(rag)
+MERGE (bob)-[:BELONGS_TO]->(eng)
+MERGE (bob)-[:REPORTS_TO]->(alice)
+MERGE (dan)-[:BELONGS_TO]->(eng)
+MERGE (dan)-[:REPORTS_TO]->(alice)
+MERGE (carol)-[:BELONGS_TO]->(fin)
+MERGE (carol)-[:MANAGES]->(finq2)
+MERGE (erin)-[:BELONGS_TO]->(hr)
+MERGE (alice)-[:WORKS_ON]->(rag)
+MERGE (bob)-[:WORKS_ON]->(rag)
+MERGE (carol)-[:WORKS_ON]->(finq2)
+MERGE (rag)-[:USES]->(pg)
+MERGE (rag)-[:USES]->(qd)
+MERGE (rag)-[:USES]->(nj)
+MERGE (rag)-[:DEPENDS_ON]->(pg)
+""".strip()
+
 
 class GraphClient:
     def __init__(self):
@@ -30,40 +69,11 @@ class GraphClient:
             return [record.data() async for record in result]
 
     async def seed(self) -> None:
-        """Populate a demo org graph: employees, departments, projects, technologies."""
-        await self.run("MATCH (n) DETACH DELETE n")
-        await self.run(
-            """
-            CREATE
-              (eng:Department {name: 'Engineering'}),
-              (fin:Department {name: 'Finance'}),
-              (hr:Department {name: 'HR'}),
-              (alice:Employee {name: 'Alice Chen', email: 'admin@corp.local'}),
-              (bob:Employee {name: 'Bob Kumar', email: 'eng@corp.local'}),
-              (carol:Employee {name: 'Carol Diaz', email: 'finance@corp.local'}),
-              (dan:Employee {name: 'Dan Smith', email: 'employee@corp.local'}),
-              (erin:Employee {name: 'Erin Walsh', email: 'hr@corp.local'}),
-              (rag:Project {name: 'RAG Platform'}),
-              (finq2:Project {name: 'Q2 Financial Close'}),
-              (pg:Technology {name: 'PostgreSQL'}),
-              (qd:Technology {name: 'Qdrant'}),
-              (nj:Technology {name: 'Neo4j'}),
-              (alice)-[:MANAGES]->(eng),
-              (alice)-[:MANAGES]->(rag),
-              (bob)-[:BELONGS_TO]->(eng),
-              (bob)-[:REPORTS_TO]->(alice),
-              (dan)-[:BELONGS_TO]->(eng),
-              (dan)-[:REPORTS_TO]->(alice),
-              (carol)-[:BELONGS_TO]->(fin),
-              (carol)-[:MANAGES]->(finq2),
-              (erin)-[:BELONGS_TO]->(hr),
-              (alice)-[:WORKS_ON]->(rag),
-              (bob)-[:WORKS_ON]->(rag),
-              (carol)-[:WORKS_ON]->(finq2),
-              (rag)-[:USES]->(pg),
-              (rag)-[:USES]->(qd),
-              (rag)-[:USES]->(nj),
-              (rag)-[:DEPENDS_ON]->(pg)
-            """
-        )
-        logger.info("neo4j graph seeded")
+        """Merge the demo org graph idempotently, preserving existing data.
+
+        Re-running seed matches existing demo nodes/relationships by their
+        natural keys and creates only what is missing; it never runs
+        ``DETACH DELETE`` or otherwise removes data written by users.
+        """
+        await self.run(SEED_CYPHER)
+        logger.info("neo4j demo graph merged; existing graph data preserved")
