@@ -14,7 +14,9 @@ from httpx import ASGITransport, AsyncClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./test_eap.db")
-os.environ.setdefault("GROQ_API_KEY", "test-key")
+os.environ.setdefault("LLM_API_KEY", "test-key")
+os.environ.setdefault("LLM_MODEL", "test-model")
+os.environ.setdefault("LLM_BASE_URL", "https://llm.example.test/v1")
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 

@@ -29,7 +29,6 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Run backend tests
         env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SECRET_KEY: ci-secret-key
           DATABASE_URL: sqlite+aiosqlite:///./ci_test.db
         run: pytest -q --tb=short

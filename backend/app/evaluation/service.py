@@ -22,7 +22,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import DEFAULT_LLM_BASE_URL, get_settings
+from app.config import get_settings
 from app.evaluation.answer_metrics import answer_relevancy, claim_faithfulness, refusal_detected
 from app.evaluation.metrics import (
     SCHEMA_VERSION,
@@ -111,9 +111,15 @@ class EvaluationService:
     deterministic faithfulness score.
     """
 
-    def __init__(self, retrieval: RetrievalPipeline, llm: LLMProvider | None = None):
+    def __init__(
+        self,
+        retrieval: RetrievalPipeline,
+        llm: LLMProvider | None = None,
+        judge_llm: LLMProvider | None = None,
+    ):
         self._retrieval = retrieval
         self._llm = llm
+        self._judge_llm = judge_llm
 
     async def run(self, db: AsyncSession, name: str = "benchmark", k: int = 8,
                   config_overrides: dict | None = None) -> EvaluationRun:
@@ -214,12 +220,13 @@ class EvaluationService:
             judge_supported = None
             judge_total = None
             judge_error = None
-            if settings.eval_judge_enabled and self._llm and answer and sources_text:
+            judge_llm = self._judge_llm or self._llm
+            if settings.eval_judge_enabled and judge_llm and answer and sources_text:
                 from app.evaluation.judge import judge_faithfulness as run_judge
 
                 try:
                     judge_faithfulness, judge_supported, judge_total = await run_judge(
-                        self._llm, question, answer, sources_text,
+                        judge_llm, question, answer, sources_text,
                     )
                 except Exception as exc:  # noqa: BLE001 - advisory only
                     # A judge failure is missing evidence, not a zero score:
@@ -370,10 +377,14 @@ class EvaluationService:
             "embedding_dimension": settings.embedding_dimension,
             "reranker_enabled": settings.reranker_enabled,
             "reranker_model": settings.reranker_model_name if settings.reranker_enabled else None,
-            "generation_model": settings.groq_model,
+            "generation_model": settings.llm_model,
+            "generation_base_url": settings.llm_base_url.rstrip("/"),
             "generation_temperature": 0.0,
             "judge_enabled": settings.eval_judge_enabled,
-            "judge_model": settings.eval_judge_model if settings.eval_judge_enabled else None,
+            "judge_model": (
+                settings.eval_judge_model or settings.llm_model
+                if settings.eval_judge_enabled else None
+            ),
             "query_enhancement": {
                 "rewrite": settings.query_rewrite_enabled,
                 "expansion": settings.query_expansion_enabled,
@@ -382,11 +393,6 @@ class EvaluationService:
             },
             **config_overrides,
         }
-        # Only a non-default endpoint is recorded, so the existing Groq baseline
-        # keeps its fingerprint while a provider switch can never be compared
-        # against it silently.
-        if settings.llm_base_url.rstrip("/") != DEFAULT_LLM_BASE_URL:
-            config_snapshot["generation_base_url"] = settings.llm_base_url.rstrip("/")
         config_snapshot["config_fingerprint"] = _fingerprint(config_snapshot)
 
         run = EvaluationRun(

@@ -7,11 +7,11 @@ import type { Citation } from "@/lib/types";
 /**
  * Assistant-answer renderer.
  *
- * The backend asks the model for `[Source N]` markers but Groq frequently emits
- * the fullwidth `【Source N】` form, sometimes with a narrow no-break space
- * inside (the Python side matches the same variants). Both are rewritten into
- * `#citation-N` links here so they can render as superscript chips instead of
- * leaking through as literal text.
+ * The backend asks the model for `[Source N]` markers, but models and gateways
+ * frequently emit the fullwidth `【Source N】` form, sometimes with a narrow
+ * no-break space inside (the Python side matches the same variants). Both are
+ * rewritten into `#citation-N` links here so they can render as superscript
+ * chips instead of leaking through as literal text.
  *
  * GFM is on because answers regularly contain tables; without it the pipes are
  * printed verbatim. No typography plugin is installed, so the element styles

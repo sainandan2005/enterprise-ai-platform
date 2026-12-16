@@ -27,6 +27,15 @@ class Container:
         self._settings = get_settings()
         self.http_client = httpx.AsyncClient()
         self.llm = LLMFactory.create(self.http_client)
+        # The optional judge can run on a different model id while sharing the
+        # same configured endpoint; when unset it reuses the generation client.
+        self.judge_llm = (
+            LLMFactory.create(
+                self.http_client, model=self._settings.eval_judge_model,
+            )
+            if self._settings.eval_judge_enabled and self._settings.eval_judge_model
+            else None
+        )
         self.embeddings = EmbeddingProviderFactory.create(self.http_client)
         self.vector_store = VectorStoreFactory.create()
         self.reranker = RerankerFactory.create(self.http_client)
@@ -49,7 +58,9 @@ class Container:
             self.llm, self.retrieval, self.sql_tool, self.graph_tool,
             filesystem_tool=self.filesystem_tool,
         )
-        self.evaluation = EvaluationService(self.retrieval, llm=self.llm)
+        self.evaluation = EvaluationService(
+            self.retrieval, llm=self.llm, judge_llm=self.judge_llm,
+        )
 
     async def startup(self) -> None:
         await self.vector_store.ensure_collection()

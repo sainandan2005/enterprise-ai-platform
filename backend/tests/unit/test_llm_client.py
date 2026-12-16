@@ -1,4 +1,4 @@
-"""Unit tests for the Groq client's rate-limit handling (no network)."""
+"""Unit tests for the OpenAI-compatible LLM client (no network)."""
 import asyncio
 import json
 
@@ -6,13 +6,15 @@ import httpx
 import pytest
 
 from app.tools import llm as llm_module
-from app.tools.llm import GroqLLM, rate_limit_delay
+from app.tools.llm import OpenAICompatibleLLM, rate_limit_delay
 from app.utils.errors import LLMError
 
 _OK_BODY = {
     "choices": [{"message": {"content": "answer"}}],
     "usage": {"prompt_tokens": 10, "completion_tokens": 2},
 }
+
+TEST_BASE_URL = "https://llm.example.test/v1"
 
 
 def _client(responses: list[httpx.Response]) -> httpx.AsyncClient:
@@ -24,7 +26,7 @@ def _client(responses: list[httpx.Response]) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-def _run(llm: GroqLLM) -> str:
+def _run(llm: OpenAICompatibleLLM) -> str:
     return asyncio.run(llm.complete("system", "user"))
 
 
@@ -40,9 +42,10 @@ def sleeps(monkeypatch) -> list[float]:
 
 
 def test_retries_after_rate_limit_and_returns_the_answer(sleeps):
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
         model="m",
+        base_url=TEST_BASE_URL,
         client=_client([httpx.Response(429, headers={"retry-after": "2"}), httpx.Response(200, json=_OK_BODY)]),
     )
     assert _run(llm) == "answer"
@@ -50,9 +53,10 @@ def test_retries_after_rate_limit_and_returns_the_answer(sleeps):
 
 
 def test_uses_token_window_reset_header_when_no_retry_after(sleeps):
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
         model="m",
+        base_url=TEST_BASE_URL,
         client=_client(
             [httpx.Response(429, headers={"x-ratelimit-reset-tokens": "8.257s"}), httpx.Response(200, json=_OK_BODY)]
         ),
@@ -62,23 +66,23 @@ def test_uses_token_window_reset_header_when_no_retry_after(sleeps):
 
 
 def test_gives_up_after_the_retry_budget(sleeps):
-    llm = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(429) for _ in range(5)]))
+    llm = OpenAICompatibleLLM(api_key="k", model="m", base_url=TEST_BASE_URL, client=_client([httpx.Response(429) for _ in range(5)]))
     with pytest.raises(LLMError, match="429"):
         _run(llm)
     assert len(sleeps) == llm_module.MAX_RATE_LIMIT_RETRIES
 
 
 def test_daily_cap_fails_fast_instead_of_waiting_hours(sleeps):
-    # A real one: "... on tokens per day (TPD): Limit 200000, Used 199773 ...
-    # Please try again in 2h10m1.92s". Retrying that four times stalls a run for
-    # minutes per call and then fails anyway.
+    # Some providers answer 429 with a daily token cap; retrying that four
+    # times stalls a run for minutes per call and then fails anyway.
     body = (
         '{"error":{"message":"Rate limit reached ... on tokens per day (TPD): '
         'Limit 200000, Used 199773, Requested 18287. Please try again in 2h10m1.92s."}}'
     )
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
         model="m",
+        base_url=TEST_BASE_URL,
         client=_client([httpx.Response(429, text=body, headers={"retry-after": "7801"})]),
     )
     with pytest.raises(LLMError, match="daily token limit"):
@@ -88,9 +92,10 @@ def test_daily_cap_fails_fast_instead_of_waiting_hours(sleeps):
 
 def test_per_minute_cap_is_still_retried(sleeps):
     body = '{"error":{"message":"Rate limit reached ... on tokens per minute (TPM)"}}'
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
         model="m",
+        base_url=TEST_BASE_URL,
         client=_client([
             httpx.Response(429, text=body, headers={"retry-after": "2"}),
             httpx.Response(200, json=_OK_BODY),
@@ -101,9 +106,10 @@ def test_per_minute_cap_is_still_retried(sleeps):
 
 
 def test_other_errors_are_not_retried(sleeps):
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
         model="m",
+        base_url=TEST_BASE_URL,
         client=_client([httpx.Response(500, text="boom"), httpx.Response(200, json=_OK_BODY)]),
     )
     with pytest.raises(LLMError, match="500"):
@@ -121,7 +127,7 @@ def test_default_backoff_grows_and_is_capped():
 
 def test_a_completion_records_its_usage_on_the_process_meter():
     llm_module.usage_meter.reset()
-    llm = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=_OK_BODY)]))
+    llm = OpenAICompatibleLLM(api_key="k", model="m", base_url=TEST_BASE_URL, client=_client([httpx.Response(200, json=_OK_BODY)]))
     _run(llm)
     assert llm_module.usage_meter.snapshot() == {
         "calls": 1,
@@ -137,8 +143,8 @@ def test_usage_accumulates_across_calls_and_clients():
     llm_module.usage_meter.reset()
     body = {"choices": [{"message": {"content": "a"}}],
             "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
-    answering = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=body)]))
-    classifying = GroqLLM(api_key="k", model="m", client=_client([httpx.Response(200, json=body)]))
+    answering = OpenAICompatibleLLM(api_key="k", model="m", base_url=TEST_BASE_URL, client=_client([httpx.Response(200, json=body)]))
+    classifying = OpenAICompatibleLLM(api_key="k", model="m", base_url=TEST_BASE_URL, client=_client([httpx.Response(200, json=body)]))
     _run(answering)
     _run(classifying)
     snapshot = llm_module.usage_meter.snapshot()
@@ -158,8 +164,8 @@ def test_custom_base_url_is_used_for_complete_and_stream():
                 200,
                 text=(
                     'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'
-                    # Some OpenAI-compatible gateways (e.g. TokenRouter) finish
-                    # with a usage-only frame whose choices list is empty.
+                    # Some OpenAI-compatible gateways finish with a usage-only
+                    # frame whose choices list is empty.
                     'data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1}}\n\n'
                     'data: [DONE]\n\n'
                 ),
@@ -168,10 +174,10 @@ def test_custom_base_url_is_used_for_complete_and_stream():
         return httpx.Response(200, json=_OK_BODY)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    llm = GroqLLM(
+    llm = OpenAICompatibleLLM(
         api_key="k",
-        model="deepseek/deepseek-v4.1-flash-1017-free",
-        base_url="https://api.tokenrouter.com/v1",
+        model="some-model",
+        base_url=TEST_BASE_URL,
         client=client,
     )
     assert _run(llm) == "answer"
@@ -180,16 +186,24 @@ def test_custom_base_url_is_used_for_complete_and_stream():
         return [chunk async for chunk in llm.stream("system", "user")]
 
     assert asyncio.run(collect()) == ["hi"]
-    assert seen == ["https://api.tokenrouter.com/v1/chat/completions"] * 2
+    assert seen == [f"{TEST_BASE_URL}/chat/completions"] * 2
+
+
+def test_unconfigured_client_fails_with_an_actionable_error():
+    llm = OpenAICompatibleLLM(
+        api_key="", model="", base_url="", client=_client([]),
+    )
+    with pytest.raises(LLMError, match="LLM_API_KEY"):
+        _run(llm)
 
 
 def test_base_url_is_read_from_environment(monkeypatch):
     from app.config import get_settings
 
-    monkeypatch.setenv("LLM_BASE_URL", "https://api.tokenrouter.com/v1/")
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example.test/v1/")
     get_settings.cache_clear()
     try:
-        assert get_settings().llm_base_url.rstrip("/") == "https://api.tokenrouter.com/v1"
+        assert get_settings().llm_base_url.rstrip("/") == "https://llm.example.test/v1"
     finally:
         monkeypatch.delenv("LLM_BASE_URL", raising=False)
         get_settings.cache_clear()
@@ -198,7 +212,7 @@ def test_base_url_is_read_from_environment(monkeypatch):
 def test_a_response_without_usage_is_counted_as_incomplete_not_as_zero():
     llm_module.usage_meter.reset()
     bare = {"choices": [{"message": {"content": "a"}}]}
-    llm = GroqLLM(api_key="k", model="m", client=_client(
+    llm = OpenAICompatibleLLM(api_key="k", model="m", base_url=TEST_BASE_URL, client=_client(
         [httpx.Response(200, json=_OK_BODY), httpx.Response(200, json=bare)]
     ))
     _run(llm)

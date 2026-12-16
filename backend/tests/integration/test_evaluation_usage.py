@@ -2,16 +2,15 @@
 
 ``token_cost`` meters answer generation. The trajectory phase classifies each
 question with a second call, so a run planned from ``token_cost`` is under-budgeted
-— which is how a three-repeat recording consumed a whole day's quota. This test
-runs the service against a stubbed retriever and a mocked HTTP transport, so the
-accounting is exercised without network or tokens.
+for any provider. This test runs the service against a stubbed retriever and a
+mocked HTTP transport, so the accounting is exercised without network or tokens.
 """
 import httpx
 import pytest
 
 from app.evaluation.service import EvaluationService, load_dataset
 from app.models.schemas import ChunkMetadata, RetrievedChunk
-from app.tools.llm import GroqLLM, usage_meter
+from app.tools.llm import OpenAICompatibleLLM, usage_meter
 
 QUOTE = "Every full-time employee receives 20 annual leave days per calendar year."
 
@@ -31,7 +30,7 @@ class _StubRetrieval:
         return type("Result", (), {"chunks": [chunk]})()
 
 
-def _mocked_llm(calls: list) -> GroqLLM:
+def _mocked_llm(calls: list) -> OpenAICompatibleLLM:
     body = {
         "choices": [{"message": {"content": "Three environments [Source 1]"}}],
         "usage": {"prompt_tokens": 100, "completion_tokens": 20},
@@ -41,8 +40,8 @@ def _mocked_llm(calls: list) -> GroqLLM:
         calls.append(request)
         return httpx.Response(200, json=body)
 
-    return GroqLLM(
-        api_key="test", model="test",
+    return OpenAICompatibleLLM(
+        api_key="test", model="test", base_url="https://llm.example.test/v1",
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
 

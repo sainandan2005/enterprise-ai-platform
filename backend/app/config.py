@@ -3,8 +3,6 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_LLM_BASE_URL = "https://api.groq.com/openai/v1"
-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_file_encoding="utf-8", extra="ignore")
@@ -22,13 +20,11 @@ class Settings(BaseSettings):
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
 
-    # LLM provider (OpenAI-compatible chat completions; Groq by default)
-    groq_api_key: str = ""
-    groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was deprecated by Groq (404s)
-    # Set LLM_BASE_URL to route the same client through another OpenAI-compatible
-    # provider. Keeping the key/model names below avoids breaking existing
-    # deployments and the evaluation baseline; their values are provider-neutral.
-    llm_base_url: str = DEFAULT_LLM_BASE_URL
+    # LLM provider — any OpenAI-compatible chat-completions endpoint. No vendor,
+    # model, or quota is assumed: configure all three values for the deployment.
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_base_url: str = ""
 
     # Databases
     database_url: str = "postgresql+asyncpg://eap:eap@localhost:5433/eap"
@@ -81,7 +77,7 @@ class Settings(BaseSettings):
 
     # Evaluation (FR-038..FR-040 + 2026 practice)
     eval_judge_enabled: bool = False
-    eval_judge_model: str = "openai/gpt-oss-20b"  # pinned; a judge upgrade is a test-set change
+    eval_judge_model: str = ""  # optional; empty means use LLM_MODEL
 
     # Observability
     otel_exporter_otlp_endpoint: str = "http://localhost:4318"

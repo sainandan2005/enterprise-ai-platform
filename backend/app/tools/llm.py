@@ -1,8 +1,8 @@
-"""OpenAI-compatible chat client, defaulting to Groq (SAD section 2/Loose Coupling).
+"""OpenAI-compatible chat client (SAD section 2/Loose Coupling).
 
-The endpoint is configured through ``LLM_BASE_URL`` so the provider can be
-switched from ``.env`` without code changes. The key/model settings keep their
-historical ``GROQ_*`` names for compatibility; their values are provider-neutral.
+The endpoint, key, and model come from ``LLM_BASE_URL``, ``LLM_API_KEY``, and
+``LLM_MODEL``. No vendor, model, or quota is assumed, so the provider can be
+switched from ``.env`` without code changes.
 """
 import asyncio
 import time
@@ -25,7 +25,7 @@ MAX_RATE_LIMIT_DELAY = 60.0
 
 
 def _seconds(header: str | None) -> float | None:
-    """Parse Groq's duration headers (`8.257s`, `1m30s`, `1h2m3.5s`)."""
+    """Parse common duration headers (`8.257s`, `1m30s`, `1h2m3.5s`)."""
     if not header:
         return None
     header = header.strip()
@@ -56,10 +56,10 @@ def is_daily_limit(response: httpx.Response) -> bool:
     """True when a 429 is the daily token cap rather than the per-minute one.
 
     The two need opposite handling: a minute window refills in seconds and is
-    worth waiting for, while a spent day only refills on the provider's clock. A
-    live 429 named ``tokens per day (TPD): Limit 200000`` and asked to wait 2 h;
-    retrying that four times stalls a run for minutes per call, then fails
-    anyway.
+    worth waiting for, while a spent day only refills on the provider's clock.
+    This is a heuristic over common provider wording (``tokens per day``,
+    ``TPD``); providers that do not advertise a daily cap fall back to the
+    bounded retry path.
     """
     try:
         body = response.text.lower()
@@ -142,7 +142,7 @@ class LLMProvider(ABC):
         yield  # pragma: no cover
 
 
-class GroqLLM(LLMProvider):
+class OpenAICompatibleLLM(LLMProvider):
     def __init__(
         self,
         api_key: str | None = None,
@@ -151,11 +151,13 @@ class GroqLLM(LLMProvider):
         base_url: str | None = None,
     ):
         settings = get_settings()
-        self._api_key = api_key or settings.groq_api_key
-        self._model = model or settings.groq_model
+        self._api_key = api_key if api_key is not None else settings.llm_api_key
+        self._model = model if model is not None else settings.llm_model
         self._client = client
-        self._base_url = (base_url or settings.llm_base_url).rstrip("/")
-        self._chat_url = f"{self._base_url}/chat/completions"
+        self._base_url = (
+            base_url if base_url is not None else settings.llm_base_url
+        ).rstrip("/")
+        self._chat_url = f"{self._base_url}/chat/completions" if self._base_url else ""
         # Token usage of the most recent completion, so a caller can cost a run
         # without the provider interface growing a second return value.
         # ``None`` until a call succeeds, and providers that do not report
@@ -165,8 +167,23 @@ class GroqLLM(LLMProvider):
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
 
+    def _require_config(self) -> None:
+        """Fail with an actionable message when the provider is not configured."""
+        missing = []
+        if not self._api_key:
+            missing.append("LLM_API_KEY")
+        if not self._model:
+            missing.append("LLM_MODEL")
+        if not self._base_url:
+            missing.append("LLM_BASE_URL")
+        if missing:
+            raise LLMError(
+                "LLM is not configured. Set " + ", ".join(missing) + " in .env "
+                "(any OpenAI-compatible chat-completions endpoint works)."
+            )
+
     async def _post_with_retry(self, client: httpx.AsyncClient, payload: dict) -> httpx.Response:
-        """Groq's free tier meters tokens per minute; a benchmark bursts past it.
+        """Providers may meter tokens per minute; a benchmark can burst past it.
 
         Retry a 429 after the window it names (or a fixed backoff) instead of
         turning the throttled call into a failed generation.
@@ -175,7 +192,7 @@ class GroqLLM(LLMProvider):
             response = await client.post(self._chat_url, headers=self._headers(), json=payload, timeout=60.0)
             if response.status_code == RATE_LIMIT_STATUS and is_daily_limit(response):
                 raise LLMError(
-                    "Groq daily token limit exhausted: "
+                    "LLM daily token limit exhausted: "
                     f"{response.text[:300]}"
                 )
             if response.status_code != RATE_LIMIT_STATUS or attempt == MAX_RATE_LIMIT_RETRIES:
@@ -190,6 +207,7 @@ class GroqLLM(LLMProvider):
         raise AssertionError("unreachable")
 
     async def complete(self, system: str, user: str, temperature: float = 0.2) -> str:
+        self._require_config()
         start = time.perf_counter()
         # Cleared first: a provider that omits usage on this call must not inherit
         # the previous call's numbers and be costed twice.
@@ -209,7 +227,7 @@ class GroqLLM(LLMProvider):
                 async with httpx.AsyncClient(timeout=60.0) as client:
                     response = await self._post_with_retry(client, payload)
         except httpx.HTTPError as exc:
-            raise LLMError(f"Groq API error: {exc}") from exc
+            raise LLMError(f"LLM API error: {exc}") from exc
 
         body = response.json()
         latency = time.perf_counter() - start
@@ -232,6 +250,7 @@ class GroqLLM(LLMProvider):
         return body["choices"][0]["message"]["content"]
 
     async def stream(self, system: str, user: str, temperature: float = 0.2) -> AsyncIterator[str]:
+        self._require_config()
         payload = {
             "model": self._model,
             "messages": [
@@ -274,7 +293,7 @@ class GroqLLM(LLMProvider):
                 ) as resp:
                     if resp.status_code >= 400:
                         await resp.aread()
-                        logger.error(f"Groq API Error {resp.status_code}: {resp.text}")
+                        logger.error(f"LLM API Error {resp.status_code}: {resp.text}")
                         raise httpx.HTTPStatusError(f"Error {resp.status_code}: {resp.text}", request=resp.request, response=resp)
                     async for chunk in _process_stream(resp):
                         yield chunk
@@ -285,16 +304,24 @@ class GroqLLM(LLMProvider):
                     ) as resp:
                         if resp.status_code >= 400:
                             await resp.aread()
-                            logger.error(f"Groq API Error {resp.status_code}: {resp.text}")
+                            logger.error(f"LLM API Error {resp.status_code}: {resp.text}")
                             raise httpx.HTTPStatusError(f"Error {resp.status_code}: {resp.text}", request=resp.request, response=resp)
                         async for chunk in _process_stream(resp):
                             yield chunk
         except httpx.HTTPError as exc:
-            logger.error(f"Groq streaming error: {exc}")
-            raise LLMError(f"Groq streaming error: {exc}") from exc
+            logger.error(f"LLM streaming error: {exc}")
+            raise LLMError(f"LLM streaming error: {exc}") from exc
 
 
 class LLMFactory:
     @staticmethod
-    def create(client: httpx.AsyncClient | None = None) -> LLMProvider:
-        return GroqLLM(client=client)
+    def create(
+        client: httpx.AsyncClient | None = None,
+        *,
+        api_key: str | None = None,
+        model: str | None = None,
+        base_url: str | None = None,
+    ) -> LLMProvider:
+        return OpenAICompatibleLLM(
+            client=client, api_key=api_key, model=model, base_url=base_url,
+        )

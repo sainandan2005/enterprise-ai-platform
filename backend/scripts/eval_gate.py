@@ -72,7 +72,10 @@ async def run_benchmark(repeats: int = 1) -> list[tuple[dict, dict, str]]:
     results: list[tuple[dict, dict, str]] = []
     async with async_session_factory() as db:
         for index in range(repeats):
-            service = EvaluationService(container.retrieval, llm=container.llm)
+            service = EvaluationService(
+                container.retrieval, llm=container.llm,
+                judge_llm=getattr(container, "judge_llm", None),
+            )
             run = await service.run(db, name="ci-gate")
             # The trajectory planner calls the LLM too. Its tokens belong to the
             # run's cost, or the next --repeats plan is budgeted from half of it.

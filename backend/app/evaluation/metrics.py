@@ -392,9 +392,9 @@ def add_usage_metrics(
 
     ``token_cost`` meters answer generation only. A benchmark run also classifies
     every question in its trajectory phase, so budgeting a run from ``token_cost``
-    undercounts it by roughly a third; two averaged runs on a 200 k/day quota came
-    close to the limit on that basis. These keys report what the run actually
-    spent, so a repeat count can be planned from a measurement.
+    alone undercounts the real spend. These keys report what the run actually
+    consumed, so repeat budgets and provider limits can be planned from a
+    measurement rather than from an assumption about any vendor.
 
     Usage is all-or-nothing: if any call hid its token count the totals are
     removed rather than reported low, matching how ``token_cost`` is handled.
