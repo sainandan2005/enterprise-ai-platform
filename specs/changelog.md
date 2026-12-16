@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.1.0 — 2026-12-16
+
+Portfolio/reference-architecture hardening pass. The platform is still a
+single-workstation reference implementation, not a production-hardened product;
+see `docs/limitations.md`.
+
+- **LLM provider**: `LLM_BASE_URL` selects any OpenAI-compatible chat-completions
+  endpoint (Groq default); `GROQ_API_KEY`/`GROQ_MODEL` hold the active provider's
+  credentials. Both completion and streaming paths use the configured endpoint.
+- **Evaluation**: unit-bearing numeric facts are digit-bounded (`"5 days"` no longer
+  matches `"25 days"`); answer/citation scoring uses the exact selected context
+  sources the model saw; the opt-in LLM judge no longer crashes and records
+  failures safely; baseline consistency is guarded by a test. The committed
+  baseline predates these metric fixes and must be re-recorded before gating live
+  runs.
+- **Security**: SQL validation moved from a keyword regex to a tokenizer plus
+  business-table allowlist, LIMIT clamp, and side-effect denylist; raw SQL REST is
+  Administrator-only. Refresh tokens rotate on use and are revoked on logout.
+  Verify routes are not mounted outside dev/staging/test. Filesystem containment
+  uses `Path.is_relative_to`. Document metadata list/get mirrors the Qdrant ACL.
+- **Demo/ingestion**: `python -m app.seed` indexes the eight sample documents when
+  infrastructure is available, merges the Neo4j demo graph without deleting data,
+  and never resets existing passwords. `SEED_DEFAULT_PASSWORD` is required outside
+  development. Reindex updates the existing document row in place.
+- **Frontend**: admin create/edit/reset payloads fixed; modal errors visible;
+  session refresh works with the refresh cookie; chat streaming can be cancelled;
+  sources are reachable below the `lg` breakpoint.
+- **Operations**: Compose ports bound to localhost, Postgres password auth, pinned
+  images, health-gated startup, Docker build contexts narrowed, Grafana dashboard
+  provisioning and Prometheus scrape targets corrected, OTLP endpoint wired to the
+  collector, and the admin log buffer now receives structured application logs.
+- **Docs**: README and docs rewritten around the reference-architecture scope,
+  with a candid `docs/limitations.md` and a suggested profile update.
+
 ## 1.0.0 — 2026-08-03
 
 Initial release of the Enterprise AI Platform.
