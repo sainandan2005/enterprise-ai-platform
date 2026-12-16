@@ -3,6 +3,8 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_LLM_BASE_URL = "https://api.groq.com/openai/v1"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_file_encoding="utf-8", extra="ignore")
@@ -20,9 +22,13 @@ class Settings(BaseSettings):
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
 
-    # Groq
+    # LLM provider (OpenAI-compatible chat completions; Groq by default)
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was deprecated by Groq (404s)
+    # Set LLM_BASE_URL to route the same client through another OpenAI-compatible
+    # provider. Keeping the key/model names below avoids breaking existing
+    # deployments and the evaluation baseline; their values are provider-neutral.
+    llm_base_url: str = DEFAULT_LLM_BASE_URL
 
     # Databases
     database_url: str = "postgresql+asyncpg://eap:eap@localhost:5433/eap"

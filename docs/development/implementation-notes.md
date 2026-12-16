@@ -7,6 +7,27 @@ intentional deviations.
 
 ---
 
+## The LLM endpoint is configurable from `.env`
+
+`GroqLLM` calls an OpenAI-compatible `/chat/completions` endpoint. The base URL
+comes from `LLM_BASE_URL` and defaults to Groq; `GROQ_API_KEY` and `GROQ_MODEL`
+keep their historical names but hold the active provider's key and model. This
+lets a developer test another compatible provider without touching code:
+
+```dotenv
+LLM_BASE_URL=https://api.tokenrouter.com/v1
+GROQ_API_KEY=<provider key>
+GROQ_MODEL=<provider model id>
+```
+
+Both regular completions and streaming use the same endpoint. The evaluation
+config snapshot records a non-default `generation_base_url`, so a run on another
+provider changes the config fingerprint and cannot silently compare against the
+Groq baseline. Groq-specific rate-limit behavior (the 429 retry policy) remains
+the default; other providers may need their own throttling policy.
+
+---
+
 ## Query enhancement is disabled by default (FR-015)
 
 FR-015 requires the pipeline to *support* four enhancement techniques (Query

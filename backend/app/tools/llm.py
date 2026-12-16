@@ -1,4 +1,9 @@
-"""Groq LLM client (LLM provider is replaceable — SAD section 2/Loose Coupling)."""
+"""OpenAI-compatible chat client, defaulting to Groq (SAD section 2/Loose Coupling).
+
+The endpoint is configured through ``LLM_BASE_URL`` so the provider can be
+switched from ``.env`` without code changes. The key/model settings keep their
+historical ``GROQ_*`` names for compatibility; their values are provider-neutral.
+"""
 import asyncio
 import time
 from abc import ABC, abstractmethod
@@ -12,8 +17,6 @@ from app.observability.metrics import llm_latency, llm_tokens
 from app.utils.errors import LLMError
 
 logger = get_logger()
-
-GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 RATE_LIMIT_STATUS = 429
 MAX_RATE_LIMIT_RETRIES = 4
@@ -140,11 +143,19 @@ class LLMProvider(ABC):
 
 
 class GroqLLM(LLMProvider):
-    def __init__(self, api_key: str | None = None, model: str | None = None, client: httpx.AsyncClient | None = None):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        client: httpx.AsyncClient | None = None,
+        base_url: str | None = None,
+    ):
         settings = get_settings()
         self._api_key = api_key or settings.groq_api_key
         self._model = model or settings.groq_model
         self._client = client
+        self._base_url = (base_url or settings.llm_base_url).rstrip("/")
+        self._chat_url = f"{self._base_url}/chat/completions"
         # Token usage of the most recent completion, so a caller can cost a run
         # without the provider interface growing a second return value.
         # ``None`` until a call succeeds, and providers that do not report
@@ -161,7 +172,7 @@ class GroqLLM(LLMProvider):
         turning the throttled call into a failed generation.
         """
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
-            response = await client.post(GROQ_CHAT_URL, headers=self._headers(), json=payload, timeout=60.0)
+            response = await client.post(self._chat_url, headers=self._headers(), json=payload, timeout=60.0)
             if response.status_code == RATE_LIMIT_STATUS and is_daily_limit(response):
                 raise LLMError(
                     "Groq daily token limit exhausted: "
@@ -250,7 +261,7 @@ class GroqLLM(LLMProvider):
         try:
             if self._client:
                 async with self._client.stream(
-                    "POST", GROQ_CHAT_URL, headers=self._headers(), json=payload, timeout=120.0
+                    "POST", self._chat_url, headers=self._headers(), json=payload, timeout=120.0
                 ) as resp:
                     if resp.status_code >= 400:
                         await resp.aread()
@@ -261,7 +272,7 @@ class GroqLLM(LLMProvider):
             else:
                 async with httpx.AsyncClient(timeout=120.0) as client:
                     async with client.stream(
-                        "POST", GROQ_CHAT_URL, headers=self._headers(), json=payload
+                        "POST", self._chat_url, headers=self._headers(), json=payload
                     ) as resp:
                         if resp.status_code >= 400:
                             await resp.aread()

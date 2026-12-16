@@ -45,6 +45,7 @@ cd frontend && npm install && npm run dev
 See [`.env.example`](../../.env.example). The critical ones:
 
 - `GROQ_API_KEY` — required; obtain at https://console.groq.com/keys
+- `LLM_BASE_URL` — optional; OpenAI-compatible chat-completions base URL, defaulting to Groq (`https://api.groq.com/openai/v1`). Set it to route through another compatible provider; `GROQ_MODEL` and `GROQ_API_KEY` hold that provider's model and key.
 - `SECRET_KEY` — required for JWT; backend refuses to boot without it
 - `NEO4J_PASSWORD` — **required**; compose fails fast if unset (no default password is baked in)
 - `SEED_DEFAULT_PASSWORD` — required for demo accounts; seeded logins are `<base>-<role>` (e.g. `...-administrator`)

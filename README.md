@@ -235,6 +235,7 @@ Full reference: [`.env.example`](./.env.example) and [`docs/deployment`](./docs/
 Critical:
 - `GROQ_API_KEY` — required for LLM
 - `SECRET_KEY` — required; backend refuses to boot without it
+- `LLM_BASE_URL` — optional OpenAI-compatible chat endpoint (default Groq); set to another provider to route chat without code changes. `GROQ_API_KEY`/`GROQ_MODEL` keep their historical names but hold the active provider's key and model.
 - `DATABASE_URL`, `QDRANT_HOST`, `NEO4J_URI` / `NEO4J_PASSWORD`
 - `EMBEDDING_SERVICE_URL`, `RERANKER_SERVICE_URL`
 - Retrieval knobs: `RETRIEVAL_STRATEGY`, `RETRIEVAL_TOP_K`, `HYBRID_*_WEIGHT`, `SIMILARITY_THRESHOLD`

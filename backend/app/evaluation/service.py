@@ -22,7 +22,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
+from app.config import DEFAULT_LLM_BASE_URL, get_settings
 from app.evaluation.answer_metrics import answer_relevancy, claim_faithfulness, refusal_detected
 from app.evaluation.metrics import (
     SCHEMA_VERSION,
@@ -366,6 +366,11 @@ class EvaluationService:
             },
             **config_overrides,
         }
+        # Only a non-default endpoint is recorded, so the existing Groq baseline
+        # keeps its fingerprint while a provider switch can never be compared
+        # against it silently.
+        if settings.llm_base_url.rstrip("/") != DEFAULT_LLM_BASE_URL:
+            config_snapshot["generation_base_url"] = settings.llm_base_url.rstrip("/")
         config_snapshot["config_fingerprint"] = _fingerprint(config_snapshot)
 
         run = EvaluationRun(

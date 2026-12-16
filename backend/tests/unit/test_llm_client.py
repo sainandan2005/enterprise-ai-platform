@@ -1,5 +1,6 @@
 """Unit tests for the Groq client's rate-limit handling (no network)."""
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -143,6 +144,49 @@ def test_usage_accumulates_across_calls_and_clients():
     snapshot = llm_module.usage_meter.snapshot()
     assert snapshot["calls"] == 2
     assert snapshot["total_tokens"] == 240
+
+
+def test_custom_base_url_is_used_for_complete_and_stream():
+    """An OpenAI-compatible provider can be selected with LLM_BASE_URL."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        payload = json.loads(request.content)
+        if payload.get("stream"):
+            return httpx.Response(
+                200,
+                text='data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n',
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx.Response(200, json=_OK_BODY)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    llm = GroqLLM(
+        api_key="k",
+        model="deepseek/deepseek-v4.1-flash-1017-free",
+        base_url="https://api.tokenrouter.com/v1",
+        client=client,
+    )
+    assert _run(llm) == "answer"
+
+    async def collect() -> list[str]:
+        return [chunk async for chunk in llm.stream("system", "user")]
+
+    assert asyncio.run(collect()) == ["hi"]
+    assert seen == ["https://api.tokenrouter.com/v1/chat/completions"] * 2
+
+
+def test_base_url_is_read_from_environment(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.tokenrouter.com/v1/")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().llm_base_url.rstrip("/") == "https://api.tokenrouter.com/v1"
+    finally:
+        monkeypatch.delenv("LLM_BASE_URL", raising=False)
+        get_settings.cache_clear()
 
 
 def test_a_response_without_usage_is_counted_as_incomplete_not_as_zero():
