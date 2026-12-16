@@ -196,48 +196,63 @@ async function* parseStream(body: ReadableStream<Uint8Array>): AsyncGenerator<St
   const decoder = new TextDecoder();
   let buffer = "";
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
 
-    // SSE events are separated by double newlines.
-    // Process all complete events in the buffer.
-    let separatorIdx: number;
-    while ((separatorIdx = buffer.indexOf("\n\n")) >= 0) {
-      const event = buffer.slice(0, separatorIdx).trim();
-      buffer = buffer.slice(separatorIdx + 2);
+      // SSE events are separated by double newlines.
+      // Process all complete events in the buffer.
+      let separatorIdx: number;
+      while ((separatorIdx = buffer.indexOf("\n\n")) >= 0) {
+        const event = buffer.slice(0, separatorIdx).trim();
+        buffer = buffer.slice(separatorIdx + 2);
 
-      if (!event) continue;
+        if (!event) continue;
 
-      // Handle multi-line SSE events (grab the data: line)
-      const dataLine = event
-        .split("\n")
-        .find((l) => l.startsWith("data:"));
-      const raw = dataLine ? dataLine.slice(5).trim() : event.trim();
+        // Handle multi-line SSE events (grab the data: line)
+        const dataLine = event
+          .split("\n")
+          .find((l) => l.startsWith("data:"));
+        const raw = dataLine ? dataLine.slice(5).trim() : event.trim();
 
-      if (!raw || raw === "[DONE]") return;
+        if (!raw || raw === "[DONE]") return;
 
-      try {
-        yield JSON.parse(raw) as StreamFrame;
-      } catch {
-        // Plain text fallback
-        yield { delta: raw } satisfies StreamFrame;
+        try {
+          yield JSON.parse(raw) as StreamFrame;
+        } catch {
+          // Plain text fallback
+          yield { delta: raw } satisfies StreamFrame;
+        }
       }
     }
-  }
 
-  // Flush any remaining data
-  const tail = buffer.trim();
-  if (tail) {
-    const dataLine = tail.split("\n").find((l) => l.startsWith("data:"));
-    const raw = dataLine ? dataLine.slice(5).trim() : tail;
-    if (raw && raw !== "[DONE]") {
-      try {
-        yield JSON.parse(raw) as StreamFrame;
-      } catch {
-        yield { delta: raw } satisfies StreamFrame;
+    // Flush any remaining data
+    const tail = buffer.trim();
+    if (tail) {
+      const dataLine = tail.split("\n").find((l) => l.startsWith("data:"));
+      const raw = dataLine ? dataLine.slice(5).trim() : tail;
+      if (raw && raw !== "[DONE]") {
+        try {
+          yield JSON.parse(raw) as StreamFrame;
+        } catch {
+          yield { delta: raw } satisfies StreamFrame;
+        }
       }
+    }
+  } finally {
+    // Release the HTTP stream when the consumer stops early (done/error frame,
+    // Stop, New chat, conversation switch, or unmount) or the read aborts.
+    try {
+      await reader.cancel();
+    } catch {
+      // Already closed or aborted.
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released.
     }
   }
 }
@@ -246,6 +261,15 @@ let messageSeq = 0;
 function nextId(): string {
   messageSeq += 1;
   return `local-${Date.now()}-${messageSeq}`;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (typeof error === "object" &&
+      error !== null &&
+      (error as { name?: string }).name === "AbortError")
+  );
 }
 
 export default function ChatPage() {
@@ -258,20 +282,38 @@ export default function ChatPage() {
   const [showHistory, setShowHistory] = useState(true);
   const [showCitations, setShowCitations] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stoppedNotice, setStoppedNotice] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  const refreshHistory = useCallback(() => {
     fetchChatHistory()
       .then((history) => setConversations(history.conversations ?? []))
-      .catch(() => setConversations([]));
+      .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    refreshHistory();
+  }, [refreshHistory]);
 
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [messages]);
 
+  // Abort an in-flight generation if the user navigates away from the chat.
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, []);
+
   const loadConversation = useCallback(async (conversationId: string) => {
+    // Switching threads must not let a previous stream write into the new one.
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setStoppedNotice(false);
     setError(null);
     try {
       const detail = await fetchConversation(conversationId);
@@ -279,7 +321,7 @@ export default function ChatPage() {
       setMessages(detail.messages ?? []);
       const lastAssistant = [...(detail.messages ?? [])]
         .reverse()
-        .find((m) => m.role === "assistant" && m.citations?.length);
+        .find((m) => m.role === "assistant");
       setCitations(lastAssistant?.citations ?? []);
     } catch (err) {
       setError(
@@ -290,10 +332,21 @@ export default function ChatPage() {
 
   function startNewChat() {
     abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setStoppedNotice(false);
     setActiveConversationId(null);
     setMessages([]);
     setCitations([]);
     setError(null);
+  }
+
+  function stopGeneration() {
+    const controller = abortRef.current;
+    if (!controller) return;
+    controller.abort();
+    setStreaming(false);
+    setStoppedNotice(true);
   }
 
   async function handleDeleteConversation(conversationId: string) {
@@ -313,9 +366,14 @@ export default function ChatPage() {
     const question = input.trim();
     if (!question || streaming) return;
 
+    // Abort any previous stream that is still winding down (e.g. right after
+    // Stop) before starting a new one.
+    abortRef.current?.abort();
+
     setInput("");
     setError(null);
     setCitations([]);
+    setStoppedNotice(false);
 
     const userMessage: ChatMessage = {
       id: nextId(),
@@ -327,19 +385,32 @@ export default function ChatPage() {
       role: "assistant",
       content: "",
     };
-    setMessages((prev) => [...prev, userMessage, assistantMessage]);
+    setMessages((prev) => [
+      // Drop an empty assistant placeholder left by an interrupted generation.
+      ...prev.filter((message) => !(message.role === "assistant" && !message.content)),
+      userMessage,
+      assistantMessage,
+    ]);
     setStreaming(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
+    // Only the active, non-aborted stream may mutate the thread. This keeps a
+    // stopped or superseded stream from writing into a new chat.
+    const isActive = () => abortRef.current === controller && !controller.signal.aborted;
 
     try {
-      const response = await openChatStream({
-        message: question,
-        ...(activeConversationId
-          ? { conversation_id: activeConversationId }
-          : {}),
-      });
+      const response = await openChatStream(
+        {
+          message: question,
+          ...(activeConversationId
+            ? { conversation_id: activeConversationId }
+            : {}),
+        },
+        { signal: controller.signal },
+      );
+
+      if (!isActive()) return;
 
       const conversationHeader = response.headers.get("x-conversation-id");
       if (conversationHeader && !activeConversationId) {
@@ -347,6 +418,8 @@ export default function ChatPage() {
       }
 
       for await (const frame of parseStream(response.body!)) {
+        if (!isActive()) break;
+
         // meta frame: extract conversation ID and citations, but no text
         if (frame.type === "meta") {
           if (frame.conversation_id && !activeConversationId) {
@@ -374,6 +447,11 @@ export default function ChatPage() {
         // error frame: show as error state, don't append to message
         if (frame.type === "error") {
           setError(frame.message ?? "An error occurred.");
+          setMessages((prev) => {
+            const assistant = prev.find((message) => message.id === assistantMessage.id);
+            if (!assistant || assistant.content) return prev;
+            return prev.filter((message) => message.id !== assistantMessage.id);
+          });
           break;
         }
 
@@ -396,12 +474,21 @@ export default function ChatPage() {
           );
         }
       }
-
-      // Refresh sidebar so the new/updated conversation appears.
-      fetchChatHistory()
-        .then((history) => setConversations(history.conversations ?? []))
-        .catch(() => undefined);
     } catch (err) {
+      // Aborts come from Stop, New chat, switching conversations, or unmount:
+      // they are not errors, and must never write into an abandoned thread.
+      if (controller.signal.aborted || isAbortError(err)) {
+        if (abortRef.current === controller) {
+          // Drop an empty assistant placeholder left by an immediate Stop.
+          setMessages((prev) => {
+            const assistant = prev.find((item) => item.id === assistantMessage.id);
+            if (!assistant || assistant.content) return prev;
+            return prev.filter((item) => item.id !== assistantMessage.id);
+          });
+        }
+        return;
+      }
+      if (abortRef.current !== controller) return;
       const message =
         err instanceof ApiError ? err.message : "The assistant failed to respond.";
       setError(message);
@@ -413,8 +500,22 @@ export default function ChatPage() {
         ),
       );
     } finally {
-      setStreaming(false);
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setStreaming(false);
+        if (controller.signal.aborted) {
+          // Covers aborts that end the loop without throwing (e.g. Stop
+          // between frames): never leave an empty assistant bubble behind.
+          setMessages((prev) => {
+            const assistant = prev.find((item) => item.id === assistantMessage.id);
+            if (!assistant || assistant.content) return prev;
+            return prev.filter((item) => item.id !== assistantMessage.id);
+          });
+        }
+        // Pick up the newly created/updated conversation in the sidebar, even
+        // when the user stopped generation part-way through.
+        refreshHistory();
+      }
     }
   }
 
@@ -513,14 +614,12 @@ export default function ChatPage() {
               New chat
             </Button>
             {!showCitations && (
-              <span className="hidden lg:block">
-                <PanelToggle
-                  side="right"
-                  open={false}
-                  label="sources"
-                  onClick={() => setShowCitations(true)}
-                />
-              </span>
+              <PanelToggle
+                side="right"
+                open={false}
+                label="sources"
+                onClick={() => setShowCitations(true)}
+              />
             )}
           </div>
         </header>
@@ -583,6 +682,11 @@ export default function ChatPage() {
                 {error}
               </p>
             )}
+            {stoppedNotice && !error && (
+              <p role="status" className="text-xs leading-4 text-mute">
+                Generation stopped.
+              </p>
+            )}
           </div>
         </div>
 
@@ -599,18 +703,25 @@ export default function ChatPage() {
               aria-label="Ask a question"
               className="h-8 min-w-0 flex-1 bg-transparent px-2 text-sm leading-5 tracking-body-sm text-ink placeholder:text-mute focus:outline-none"
             />
-            <button
-              type="submit"
-              disabled={!input.trim() || streaming}
-              aria-label="Send"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-hairline-strong"
-            >
-              {streaming ? (
-                <span
-                  aria-hidden
-                  className="h-3.5 w-3.5 animate-spin rounded-full border border-current border-t-transparent"
-                />
-              ) : (
+            {streaming ? (
+              <button
+                type="button"
+                onClick={stopGeneration}
+                aria-label="Stop generating"
+                title="Stop generating"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-ink/90"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <rect x="4" y="4" width="8" height="8" rx="1.2" fill="currentColor" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label="Send"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-hairline-strong"
+              >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
                   <path
                     d="M8 12.5v-9M4 7.5 8 3.5l4 4"
@@ -620,15 +731,18 @@ export default function ChatPage() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              )}
-            </button>
+              </button>
+            )}
           </form>
         </div>
       </section>
 
       {/* Sources panel: cited first, then the rest of the retrieval set */}
       {showCitations && (
-        <aside className="hidden w-[320px] shrink-0 flex-col border-l border-hairline bg-canvas-soft lg:flex">
+        <aside
+          aria-label="Sources"
+          className="fixed inset-y-0 right-0 z-40 flex w-[88vw] max-w-[340px] shrink-0 flex-col border-l border-hairline bg-canvas-soft shadow-level-4 lg:static lg:inset-auto lg:z-auto lg:w-[320px] lg:max-w-none lg:shadow-none"
+        >
           <div className="flex h-14 items-center justify-between border-b border-hairline pl-4 pr-2">
             <span className="eyebrow">Sources</span>
             <PanelToggle

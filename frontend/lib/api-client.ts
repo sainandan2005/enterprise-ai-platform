@@ -10,6 +10,7 @@
  */
 
 import { API_V1 } from "@/lib/config";
+import { redirectToLogin } from "@/lib/auth";
 import type { ApiEnvelope } from "@/lib/types";
 
 const TOKEN_COOKIE_RE = /(?:^|;\s*)eai_access_token=([^;]+)/;
@@ -32,12 +33,72 @@ export class ApiError extends Error {
   }
 }
 
+function createAbortError(): DOMException {
+  return new DOMException("The request was aborted.", "AbortError");
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function performRefresh(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    });
+    if (response.ok) return true;
+    // A 401/403 means the refresh token itself was rejected, so the session
+    // cannot be recovered. Clear the page state via a login redirect. Other
+    // failures (5xx/network) are transient: keep cookies and surface an error.
+    if (response.status === 401 || response.status === 403) {
+      redirectToLogin();
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exchange the httpOnly refresh cookie for a new access token.
+ *
+ * Concurrent 401 responses share a single refresh request. Resolves true when
+ * the session was refreshed and the caller should replay its request once.
+ * Callers that pass an AbortSignal can stop waiting without cancelling the
+ * shared refresh other requests may depend on.
+ */
+function refreshSession(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  if (!refreshInFlight) {
+    refreshInFlight = performRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  const pending = refreshInFlight;
+  if (!signal) return pending;
+  return new Promise<boolean>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(
+      (refreshed) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(refreshed);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
   /** Skip automatic Authorization injection (e.g. login). */
   unauthenticated?: boolean;
+  /** Optional abort signal forwarded to fetch (and to a refresh replay). */
+  signal?: AbortSignal;
   /** Internal: the request already went through one refresh replay. */
   _replayed?: boolean;
 }
@@ -47,7 +108,7 @@ interface RequestOptions {
  * Returns the raw `data` payload on success; throws ApiError otherwise.
  */
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, headers = {}, unauthenticated } = options;
+  const { method = "GET", body, headers = {}, unauthenticated, signal } = options;
 
   const requestHeaders: Record<string, string> = {
     Accept: "application/json",
@@ -73,6 +134,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
           ? body
           : JSON.stringify(body),
     credentials: "include",
+    signal,
   });
 
   const isJson = response.headers
@@ -83,11 +145,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   // Access token expired (60 min): try one silent refresh, then replay the
   // original request once. Prevents random 401s mid-session.
   if (response.status === 401 && !unauthenticated && !options._replayed) {
-    const refreshed = await fetch("/api/auth/refresh", {
-      method: "POST",
-      credentials: "include",
-    }).catch(() => null);
-    if (refreshed?.ok) {
+    const refreshed = await refreshSession(signal);
+    if (refreshed) {
       return request<T>(path, { ...options, _replayed: true });
     }
   }
@@ -167,19 +226,22 @@ export function deleteConversation(conversationId: string) {
   return request<null>(`/chat/${conversationId}`, { method: "DELETE" });
 }
 
-/**
- * Open a streaming chat request to POST /chat/stream.
- *
- * The backend streams response chunks (SSE-style or NDJSON lines depending on
- * deployment); the caller consumes the returned ReadableStream. Returns the
- * raw fetch Response so callers can read headers (e.g. x-conversation-id).
- */
-export async function openChatStream(input: {
+interface ChatStreamInput {
   message: string;
   conversation_id?: string;
-}): Promise<Response> {
+}
+
+interface ChatStreamOptions {
+  /** Abort signal used to cancel the request and its response reader. */
+  signal?: AbortSignal;
+}
+
+async function fetchChatStream(
+  input: ChatStreamInput,
+  signal?: AbortSignal,
+): Promise<Response> {
   const token = getAccessToken();
-  const response = await fetch(`${API_V1}/chat/stream`, {
+  return fetch(`${API_V1}/chat/stream`, {
     method: "POST",
     headers: {
       Accept: "text/event-stream, application/x-ndjson, application/json",
@@ -188,7 +250,38 @@ export async function openChatStream(input: {
     },
     body: JSON.stringify(input),
     credentials: "include",
+    signal,
   });
+}
+
+/**
+ * Open a streaming chat request to POST /chat/stream.
+ *
+ * If the access token has expired, refreshes the session once and replays the
+ * request (same shared refresh logic as `request()`). Forwards the caller's
+ * AbortSignal so generation can be cancelled from the UI. The backend streams
+ * SSE/NDJSON chunks; the caller consumes the returned ReadableStream.
+ */
+export async function openChatStream(
+  input: ChatStreamInput,
+  options: ChatStreamOptions = {},
+): Promise<Response> {
+  const { signal } = options;
+  let response = await fetchChatStream(input, signal);
+
+  if (response.status === 401) {
+    const payload = await response.json().catch(() => null);
+    const refreshed = await refreshSession(signal);
+    if (!refreshed) {
+      const errBody = (payload as ApiEnvelope<never> | null)?.error;
+      throw new ApiError(
+        401,
+        errBody?.code ?? "AUTHENTICATION_FAILED",
+        errBody?.message ?? "Chat stream failed with status 401.",
+      );
+    }
+    response = await fetchChatStream(input, signal);
+  }
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
@@ -258,27 +351,44 @@ export function fetchUsers() {
   }));
 }
 
-export function createUser(data: any) {
+export interface CreateUserPayload {
+  email: string;
+  password: string;
+  full_name: string;
+  role: string;
+  department: string;
+  country: string;
+}
+
+export interface UpdateUserPayload {
+  role?: string;
+  department?: string;
+  country?: string;
+  is_active?: boolean;
+}
+
+export interface ResetPasswordPayload {
+  new_password: string;
+}
+
+export function createUser(data: CreateUserPayload) {
   return request<null>("/admin/users", {
     method: "POST",
-    body: JSON.stringify(data),
-    headers: { "Content-Type": "application/json" },
+    body: data,
   });
 }
 
-export function updateUser(userId: string, data: any) {
+export function updateUser(userId: string, data: UpdateUserPayload) {
   return request<null>(`/admin/users/${userId}`, {
     method: "PATCH",
-    body: JSON.stringify(data),
-    headers: { "Content-Type": "application/json" },
+    body: data,
   });
 }
 
-export function resetPassword(userId: string, data: any) {
+export function resetPassword(userId: string, data: ResetPasswordPayload) {
   return request<null>(`/admin/users/${userId}/reset-password`, {
     method: "POST",
-    body: JSON.stringify(data),
-    headers: { "Content-Type": "application/json" },
+    body: data,
   });
 }
 

@@ -60,6 +60,9 @@ export default function AdminPage() {
   const [logLevel, setLogLevel] = useState("all");
   const [statusExtras, setStatusExtras] = useState<HealthTile[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   
   // Tabs
@@ -78,6 +81,7 @@ export default function AdminPage() {
 
   const loadAll = useCallback(async () => {
     setError(null);
+    setNotice(null);
     try {
       const [statusResult, collectionResult, userResult, logResult, sqlHealth, graphHealth] =
         await Promise.allSettled([
@@ -88,6 +92,24 @@ export default function AdminPage() {
           fetchSqlHealth(),
           fetchGraphHealth(),
         ]);
+
+      const adminResults = [statusResult, collectionResult, userResult, logResult] as const;
+      const forbidden = adminResults.some(
+        (result) =>
+          result.status === "rejected" &&
+          result.reason instanceof ApiError &&
+          result.reason.status === 403,
+      );
+      if (forbidden) {
+        setAccessDenied(true);
+        setStatus(null);
+        setCollections([]);
+        setUsers([]);
+        setLogs([]);
+        setStatusExtras([]);
+        return;
+      }
+      setAccessDenied(false);
 
       if (statusResult.status === "fulfilled") setStatus(statusResult.value);
       if (collectionResult.status === "fulfilled")
@@ -114,14 +136,15 @@ export default function AdminPage() {
       }
       setStatusExtras(extras);
 
-      const anySuccess = [
-        statusResult,
-        collectionResult,
-        userResult,
-        logResult,
-      ].some((r) => r.status === "fulfilled");
+      const anySuccess = adminResults.some((r) => r.status === "fulfilled");
       if (!anySuccess) {
-        setError("Unable to reach the administration API.");
+        const failure = adminResults.find((r) => r.status === "rejected");
+        const reason = failure && failure.status === "rejected" ? failure.reason : null;
+        setError(
+          reason instanceof ApiError
+            ? `Unable to load administration data: ${reason.message}`
+            : "Unable to reach the administration API.",
+        );
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load admin data.");
@@ -135,14 +158,14 @@ export default function AdminPage() {
   useEffect(() => {
     fetchLogs({ limit: 100, level: logLevel === "all" ? undefined : logLevel })
       .then((result) => setLogs(result.logs ?? []))
-      .catch(() => setLogs([]));
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 403) {
+          setAccessDenied(true);
+          return;
+        }
+        setLogs([]);
+      });
   }, [logLevel]);
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    await loadAll();
-    setRefreshing(false);
-  }
 
   const healthTiles = useMemo<HealthTile[]>(() => {
     const tiles: HealthTile[] = [];
@@ -207,14 +230,16 @@ export default function AdminPage() {
   }, [status, statusExtras]);
 
   async function handleCreateUser() {
+    setActionError(null);
+    setNotice(null);
     setActionLoading(true);
     try {
       await createUser(userForm);
       setShowCreateUser(false);
       setUserForm(EMPTY_USER_FORM);
-      loadAll();
+      await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create user");
+      setActionError(err instanceof ApiError ? err.message : "Failed to create user");
     } finally {
       setActionLoading(false);
     }
@@ -222,13 +247,15 @@ export default function AdminPage() {
 
   async function handleEditUser() {
     if (!editUser) return;
+    setActionError(null);
+    setNotice(null);
     setActionLoading(true);
     try {
       await updateUser(editUser.id, editForm);
       setEditUser(null);
-      loadAll();
+      await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to update user");
+      setActionError(err instanceof ApiError ? err.message : "Failed to update user");
     } finally {
       setActionLoading(false);
     }
@@ -236,17 +263,41 @@ export default function AdminPage() {
 
   async function handleResetPassword() {
     if (!resetPwdUser) return;
+    setActionError(null);
+    setNotice(null);
     setActionLoading(true);
     try {
       await resetPassword(resetPwdUser.id, pwdForm);
       setResetPwdUser(null);
       setPwdForm({ new_password: "" });
-      alert("Password reset successfully");
+      await loadAll();
+      setNotice("Password reset successfully.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to reset password");
+      setActionError(err instanceof ApiError ? err.message : "Failed to reset password");
     } finally {
       setActionLoading(false);
     }
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <span className="eyebrow">Administration</span>
+          <h1 className="display-lg">System Dashboard.</h1>
+        </div>
+        <Card level={2}>
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <h2 className="display-sm">Administrator access required.</h2>
+            <p className="max-w-md text-sm leading-5 tracking-body-sm text-body">
+              The administration console is limited to Administrator accounts.
+              Sign in with an Administrator account or ask an administrator for
+              access.
+            </p>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -284,6 +335,14 @@ export default function AdminPage() {
       </div>
 
       {error && <ErrorBanner message={error} onRetry={loadAll} />}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-md bg-link-bg-soft px-4 py-3 text-sm leading-5 tracking-body-sm text-link-deep shadow-level-1"
+        >
+          {notice}
+        </p>
+      )}
 
 
       {activeTab === "health" && (
@@ -379,7 +438,7 @@ export default function AdminPage() {
         <>
           {/* ─── Users ─── */}
       <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between"><h2 className="display-sm">Users.</h2><Button variant="primary-sm" onClick={() => setShowCreateUser(true)}>Create User</Button></div>
+        <div className="flex items-center justify-between"><h2 className="display-sm">Users.</h2><Button variant="primary-sm" onClick={() => { setActionError(null); setNotice(null); setShowCreateUser(true); }}>Create User</Button></div>
         <Card level={2} padded={false}>
           {users === null ? (
             <Spinner label="Loading users…" />
@@ -420,10 +479,14 @@ export default function AdminPage() {
                     <td>
                       <div className="flex justify-end gap-2">
                         <Button variant="secondary-sm" onClick={() => {
+                          setActionError(null);
+                          setNotice(null);
                           setEditUser(user);
                           setEditForm({ role: user.role ?? "", department: typeof user.department === "string" ? user.department : "", country: typeof user.country === "string" ? user.country : "", is_active: user.is_active ?? true });
                         }}>Edit</Button>
                         <Button variant="danger" onClick={() => {
+                          setActionError(null);
+                          setNotice(null);
                           setResetPwdUser(user);
                         }}>Reset Pwd</Button>
                       </div>
@@ -513,24 +576,27 @@ export default function AdminPage() {
         open={showCreateUser}
         form={userForm}
         loading={actionLoading}
+        error={actionError}
         onChange={setUserForm}
-        onClose={() => setShowCreateUser(false)}
+        onClose={() => { setShowCreateUser(false); setActionError(null); }}
         onSubmit={handleCreateUser}
       />
       <EditUserModal
         user={editUser}
         form={editForm}
         loading={actionLoading}
+        error={actionError}
         onChange={setEditForm}
-        onClose={() => setEditUser(null)}
+        onClose={() => { setEditUser(null); setActionError(null); }}
         onSubmit={handleEditUser}
       />
       <ResetPasswordModal
         user={resetPwdUser}
         newPassword={pwdForm.new_password}
         loading={actionLoading}
+        error={actionError}
         onChange={(new_password) => setPwdForm({ new_password })}
-        onClose={() => setResetPwdUser(null)}
+        onClose={() => { setResetPwdUser(null); setActionError(null); }}
         onSubmit={handleResetPassword}
       />
 

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import DotGrid from "@/components/DotGrid";
+import { safeNextPath } from "@/lib/auth";
 
 /**
  * /login — ex-auth-form-card: canvas-soft card with form-input primitives,
@@ -37,8 +38,7 @@ function LoginForm() {
         return;
       }
 
-      const next = searchParams.get("next") ?? "/chat";
-      router.replace(next.startsWith("/") ? next : "/chat");
+      router.replace(safeNextPath(searchParams.get("next")));
       router.refresh();
     } catch {
       setError("Unable to reach the authentication service.");
