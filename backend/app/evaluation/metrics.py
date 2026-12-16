@@ -35,7 +35,7 @@ SCHEMA_VERSION = 2
 # groundedness measure bracket style instead of grounding.
 _CITATION_RE = re.compile(r"[\[【]\s*source\s*(\d+)\s*[\]】]", re.IGNORECASE)
 _WHITESPACE_RE = re.compile(r"\s+")
-_NUMERIC_FACT_RE = re.compile(r"^[\d.,%$]+$")
+_DIGIT_RUN_RE = re.compile(r"\d+")
 _SPACE_BEFORE_PERCENT_RE = re.compile(r"\s+%")
 # Markdown emphasis the generator adds (**three**, `code`). Left in place, it
 # split "**three** environments" from the gold "three environments" and scored
@@ -144,12 +144,32 @@ def normalize(text: str) -> str:
     return _SPACE_BEFORE_PERCENT_RE.sub("%", collapsed)
 
 
+def _digit_bounded_pattern(needle: str) -> str:
+    """Regex for ``needle`` with digit boundaries around every numeric run.
+
+    The boundary has to attach to the number, not to the whole variant:
+    ``"5 days"`` contains letters, so a whole-string numeric check (which
+    treated only ``"5"`` as numeric) let ``"5 days"`` match ``"25 days"``.
+    Wrapping each digit run keeps unit-bearing facts honest too.
+    """
+    parts: list[str] = []
+    position = 0
+    for match in _DIGIT_RUN_RE.finditer(needle):
+        parts.append(re.escape(needle[position:match.start()]))
+        parts.append(rf"(?<!\d){re.escape(match.group(0))}(?!\d)")
+        position = match.end()
+    parts.append(re.escape(needle[position:]))
+    return "".join(parts)
+
+
 def fact_present(variants: Sequence[str], text: str) -> bool:
     """True when any variant occurs in ``text``.
 
-    Numeric variants use digit boundaries; everything else is a normalized
-    substring match. This is deliberately conservative: a fact that is not
-    literally present is not credited.
+    Every numeric run in a variant uses digit boundaries, so ``"5"`` and
+    ``"5 days"`` do not match ``"25"``/``"25 days"`` (nor does ``"net 30"``
+    match ``"net 300"``); everything else is a normalized substring match.
+    This is deliberately conservative: a fact that is not literally present
+    is not credited.
     """
     haystack = normalize(text)
     if not haystack:
@@ -158,10 +178,7 @@ def fact_present(variants: Sequence[str], text: str) -> bool:
         needle = normalize(variant)
         if not needle:
             continue
-        if _NUMERIC_FACT_RE.match(needle):
-            if re.search(rf"(?<!\d){re.escape(needle)}(?!\d)", haystack):
-                return True
-        elif needle in haystack:
+        if re.search(_digit_bounded_pattern(needle), haystack):
             return True
     return False
 

@@ -145,6 +145,36 @@ class TestFactMatching:
         assert fact_present(["net 30"], "Standard terms are\nNET 30 days")
         assert fact_present([QUOTE], "every full-time employee receives 20 annual leave days per calendar year")
 
+    @pytest.mark.parametrize(
+        ("variants", "text", "expected"),
+        [
+            # Unit-bearing facts: the number must still have digit boundaries,
+            # even though the whole variant is not numeric.
+            (["5 days"], "Managers receive 25 days", False),
+            (["5 days"], "Employees may carry 5 days", True),
+            (["4 hours"], "If not resolved within 24 hours", False),
+            (["4 hours"], "Escalate within 4 hours", True),
+            (["3-year"], "Laptops are replaced on a 13-year cycle", False),
+            (["3-year"], "Laptops are replaced on a 3-year cycle", True),
+            (["net 30"], "Payment terms are net 300 days", False),
+            (["net 30"], "Payment terms are net 30 days", True),
+            (["16 weeks"], "Parental leave is 116 weeks", False),
+            (["16 weeks"], "Parental leave is 16 weeks", True),
+            (["1.66 days"], "Accrued at 11.66 days per month", False),
+            (["1.66 days"], "Accrued at 1.66 days per month", True),
+            (["$400"], "Home-office stipend: $1400/year", False),
+            (["$400"], "Home-office stipend: $400/year", True),
+            (["CC-1042"], "Booked under cost center CC-10420", False),
+            (["CC-1042"], "Booked under cost center CC-1042", True),
+            (["4%"], "Matches up to 14% of salary", False),
+            (["4%"], "Matches up to 4% of salary", True),
+        ],
+    )
+    def test_digit_boundaries_apply_to_every_number_in_a_variant(
+        self, variants, text, expected,
+    ):
+        assert fact_present(variants, text) is expected
+
 
 class TestChunkRetrieval:
     def test_relevant_chunk_at_top(self):

@@ -150,11 +150,16 @@ class EvaluationService:
             chunk_scores = chunk_retrieval(chunks, expected["gold_quotes"], k)
 
             context_block = ContextEngineer().build(result.chunks)
-            chunks_text = "\n".join(text for _, text in chunks)
+            # The generator only sees the sources ContextEngineer selected and
+            # renumbered [Source 1..N]. Score answers, citations, faithfulness
+            # and hallucination against exactly those texts, not raw retrieval:
+            # near-duplicates are dropped and the token budget can trim sources.
+            sources = list(context_block["sources"])
+            sources_text = "\n".join(text for _, text in sources)
             answer = ""
             answer_error: str | None = None
             generation_ms: float | None = None
-            if self._llm and chunks_text:
+            if self._llm and sources_text:
                 system, user_prompt = build_prompt(question, context_block["context"], [])
                 generation_started = time.perf_counter()
                 try:
@@ -181,15 +186,15 @@ class EvaluationService:
             fact_score, covered_facts, missing_facts = required_fact_coverage(
                 answer, expected["required_facts"],
             )
-            citations = citation_report(answer, len(chunks))
+            citations = citation_report(answer, len(sources))
             # Evidence of a real answer outranks refusal phrasing: a partial
             # answer that declines one sub-question is not a refusal.
             refused = refusal_detected(answer, facts_covered=len(covered_facts))
             outcome = abstention_outcome(answerable, refused)
             cited_chunks = [
-                chunks[index - 1][1]
+                sources[index - 1][1]
                 for index in citations.indices
-                if 1 <= index <= len(chunks)
+                if 1 <= index <= len(sources)
             ]
             cited_text = " ".join(cited_chunks)
             citation_support, _, _ = (
@@ -201,21 +206,28 @@ class EvaluationService:
             asserted = [f for f in expected["required_facts"]
                         if fact_present(f.get("any_of", []), answer)]
             unbacked = [f for f in asserted
-                        if not fact_present(f.get("any_of", []), chunks_text)]
+                        if not fact_present(f.get("any_of", []), sources_text)]
             hallucination_flag = bool(unbacked)
 
-            faithfulness, claims_supported, claims_total = claim_faithfulness(answer, chunks_text)
+            faithfulness, claims_supported, claims_total = claim_faithfulness(answer, sources_text)
             judge_faithfulness = None
-            if settings.eval_judge_enabled and self._llm and answer and chunks_text:
+            judge_supported = None
+            judge_total = None
+            judge_error = None
+            if settings.eval_judge_enabled and self._llm and answer and sources_text:
                 from app.evaluation.judge import judge_faithfulness as run_judge
 
                 try:
-                    judge_faithfulness = await run_judge(
-                        self._llm, question, answer, chunks_text,
+                    judge_faithfulness, judge_supported, judge_total = await run_judge(
+                        self._llm, question, answer, sources_text,
                     )
                 except Exception as exc:  # noqa: BLE001 - advisory only
+                    # A judge failure is missing evidence, not a zero score:
+                    # keep the deterministic metrics and record the reason.
+                    judge_faithfulness = None
+                    judge_error = f"{type(exc).__name__}: {exc}"[:500]
                     logger.warning("judge scoring failed",
-                                   extra={"extra": {"error": str(exc)}})
+                                   extra={"extra": {"error": judge_error}})
 
             details.append({
                 "id": entry.get("id"),
@@ -224,6 +236,7 @@ class EvaluationService:
                 "answerable": answerable,
                 "retrieved": retrieved_docs,
                 "retrieved_chunks": [chunk_id for chunk_id, _ in chunks],
+                "context_chunks": [chunk_id for chunk_id, _ in sources],
                 "relevant": sorted(gold_docs),
                 "quotes_total": chunk_scores.quotes_total,
                 "quotes_covered": chunk_scores.quotes_covered,
@@ -246,6 +259,9 @@ class EvaluationService:
                 "claims_supported": claims_supported,
                 "claims_total": claims_total,
                 "judge_faithfulness": judge_faithfulness,
+                "judge_supported": judge_supported,
+                "judge_total": judge_total,
+                "judge_error": judge_error,
                 "answer_relevancy": answer_relevancy(question, answer),
                 "citations_total": citations.total,
                 "citations_valid": citations.valid,

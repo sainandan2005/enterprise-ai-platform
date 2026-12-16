@@ -52,6 +52,7 @@ class ContextEngineer:
 
         blocks: list[str] = []
         citations: list[Citation] = []
+        sources: list[tuple[str, str]] = []
         tokens_used = 0
         for index, chunk in enumerate(selected, start=1):
             meta = chunk.metadata
@@ -71,8 +72,14 @@ class ContextEngineer:
                 encoded = self._enc.encode(block)[: self._max_tokens]
                 block = self._enc.decode(encoded)
                 cost = self._max_tokens
+                # The first source was clipped; keep the text aligned with what
+                # the model actually saw (the header is not part of the evidence).
+                _, separator, truncated_body = block.partition("\n")
+                if separator:
+                    body = truncated_body
             tokens_used += cost
             blocks.append(block)
+            sources.append((meta.chunk_id, body))
             citations.append(
                 Citation(
                     document_id=meta.document_id,
@@ -88,6 +95,8 @@ class ContextEngineer:
         return {
             "context": "\n\n---\n\n".join(blocks),
             "citations": citations,
+            # Selected source texts in [Source N] order, after dedupe/trimming.
+            "sources": sources,
             "chunks_used": len(blocks),
             "tokens_used": tokens_used,
         }
