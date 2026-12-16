@@ -179,6 +179,17 @@ Examples include:
 
 Changing these values should not require code modifications.
 
+The LLM endpoint is configured entirely through the environment: `LLM_BASE_URL` (any
+OpenAI-compatible base URL; the client appends `/chat/completions`), `LLM_API_KEY`
+(Bearer key), and `LLM_MODEL` (model id). All three are required for LLM-backed
+features and have no defaults. Evaluation config snapshots record the generation model
+and endpoint, so switching provider or model changes the config fingerprint and cannot
+silently compare against an earlier baseline. The optional LLM judge is controlled by
+`EVAL_JUDGE_ENABLED` and may use a different model id via `EVAL_JUDGE_MODEL` (defaults
+to `LLM_MODEL`) against the same endpoint and key. No provider quota, tier, pricing, or
+rate-limit plan is assumed; transient HTTP 429 responses are retried using provider
+hints or a bounded backoff, and an exhausted daily cap fails fast.
+
 ---
 
 ## 3.4 Observability by Default
@@ -232,7 +243,7 @@ At a high level, the platform follows the architecture below.
           Context Engineering
                   │
                   ▼
-              Groq LLM
+              LLM endpoint
                   │
                   ▼
           Final Response
@@ -248,7 +259,7 @@ Each subsystem performs a specialized task and contributes evidence toward the f
 | ------------------- | ------------------------------------ |
 | Frontend            | Next.js                              |
 | Backend             | FastAPI                              |
-| LLM                 | Groq                                 |
+| LLM                 | Any OpenAI-compatible endpoint (configured via LLM_*) |
 | Agent Framework     | LangGraph                            |
 | Embeddings          | BGE (local)                          |
 | Reranker            | BGE Reranker (local)                 |
@@ -264,7 +275,7 @@ Each subsystem performs a specialized task and contributes evidence toward the f
 
 The following constraints apply throughout the project.
 
-* The platform must remain free to build and run, excluding optional usage of the Groq free API.
+* The platform's core must remain runnable locally without a paid managed service; an external LLM endpoint is operator-supplied and optional for retrieval-only development.
 * Every major service should be containerized where practical.
 * Retrieval logic must remain independent of the chosen LLM.
 * The architecture should support future replacement of individual AI components without major refactoring.
@@ -457,7 +468,7 @@ Components:
 
 * Embedding Service
 * Re-ranking Service
-* Groq LLM
+* LLM endpoint (OpenAI-compatible, external)
 
 The AI layer performs machine learning inference but does not own business logic.
 
@@ -508,7 +519,7 @@ Reranker Service
 
 ↓
 
-Groq
+LLM endpoint
 ```
 
 Each service performs one clearly defined responsibility.
@@ -610,7 +621,10 @@ Does not own:
 
 ---
 
-## Groq
+## LLM Endpoint (OpenAI-compatible, external)
+
+Configured by `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` (all required, no
+defaults).
 
 Owns:
 
@@ -845,7 +859,7 @@ Prompt Construction
 
 ↓
 
-Groq
+LLM endpoint
 ```
 
 Each stage is independently replaceable.
@@ -2054,7 +2068,7 @@ Prompt Construction
 
 ↓
 
-Groq
+LLM endpoint
 
 ↓
 
@@ -2122,7 +2136,10 @@ Initial evaluation should focus on:
 * Groundedness
 * Hallucination detection (basic)
 
-Advanced automated LLM-as-a-Judge evaluations may be introduced in future iterations.
+An optional LLM-as-a-Judge is available behind `EVAL_JUDGE_ENABLED` (off by default).
+It shares the configured LLM endpoint and key, may use a different model id via
+`EVAL_JUDGE_MODEL` (defaults to `LLM_MODEL`), is recorded alongside deterministic
+metrics, and never replaces them.
 
 ---
 

@@ -14,10 +14,10 @@ an evaluation harness, and a full-stack Next.js UI.**
 [![Vector DB](https://img.shields.io/badge/vector_db-Qdrant-6933ff)](https://qdrant.tech)
 [![Graph DB](https://img.shields.io/badge/graph_db-Neo4j-blue)](https://neo4j.com)
 [![RDBMS](https://img.shields.io/badge/rdbms-PostgreSQL-316192?logo=postgresql)](https://www.postgresql.org)
-[![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20(Groq%20default)-fb6b24)](https://groq.com)
+[![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20endpoint-fb6b24)](#environment-variables)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
-[![Tests](https://img.shields.io/badge/tests-361%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
+[![Tests](https://img.shields.io/badge/tests-362%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
 [![Benchmark](https://img.shields.io/badge/benchmark-57%20questions-blue)](./docs/evaluation/README.md)
 [![Containers](https://img.shields.io/badge/containers-10%20(Docker%20Compose)-blue)](./docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
@@ -88,9 +88,9 @@ fit together, not to be dropped into production unchanged.
 | Area | Current state (at this commit) |
 |------|--------------------------------|
 | **Framing** | Reference architecture / portfolio project. Not production-hardened; see [limitations](./docs/limitations.md). |
-| **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was recorded with `--repeats 2` on the pinned stack **before** the latest metric/alignment fixes; it was not re-recorded (see [Evaluation](#evaluation)). |
-| **Tests** | 361 non-live tests: **305 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
-| **CI** | Backend CI runs the 361 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
+| **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was recorded with `--repeats 2` on an **earlier provider/model stack**, before the latest metric/alignment and provider-neutral config changes; it was not re-recorded (see [Evaluation](#evaluation)). |
+| **Tests** | 362 non-live tests: **306 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
+| **CI** | Backend CI runs the 362 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
 | **Conversation** | Messages are persisted, listed, and deletable. Prior turns are **not** sent to the model — there is no multi-turn conversation memory. |
 | **Admin** | Health/status, collections, logs, and user management (list, create, edit, reset password), with CRUD errors surfaced in the UI modals. Not read-only; no delete-user endpoint. |
@@ -134,6 +134,11 @@ Known gaps are collected in [`docs/limitations.md`](./docs/limitations.md).
   independently toggleable and **off by default**
 - BGE-small-en-v1.5 embeddings and BGE-reranker-base cross-encoder reranking, each in
   its own FastAPI service; the reranker can be disabled by configuration
+- Provider-neutral LLM access through `OpenAICompatibleLLM`: any OpenAI-compatible
+  `/chat/completions` endpoint configured with `LLM_BASE_URL`, `LLM_API_KEY`, and
+  `LLM_MODEL` (all required for LLM-backed features; no vendor or model default).
+  Evaluation snapshots record the generation model and base URL; the optional judge
+  model defaults to `LLM_MODEL`
 - Metadata authorization at the Qdrant filter layer: `allowed_roles` and a
   `security_rank` ceiling derived from the caller's role are applied before ranking;
   document list/get metadata endpoints enforce the same ACL, and an empty
@@ -197,7 +202,7 @@ flowchart TB
         NJ[("Neo4j 5 Community<br/>org graph")]
     end
 
-    LLM["OpenAI-compatible chat endpoint<br/>Groq by default (LLM_BASE_URL)"]
+    LLM["OpenAI-compatible chat endpoint<br/>LLM_BASE_URL + LLM_MODEL"]
     OBS["Prometheus :9090 → Grafana :3001<br/>OTLP collector :4318"]
 
     UI --> AUTH
@@ -286,7 +291,7 @@ the source of truth. Deliberate deviations are listed in
 |-------|-----------|
 | Backend | FastAPI 0.115, Python 3.11+ (CI matrix 3.11–3.13), SQLAlchemy 2 (async), Pydantic v2 |
 | Agent | LangGraph 0.2 (`StateGraph`) |
-| LLM | Any OpenAI-compatible chat-completions endpoint; default Groq `openai/gpt-oss-120b` via `LLM_BASE_URL` |
+| LLM | Any OpenAI-compatible chat-completions endpoint, configured by `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` (all required for LLM-backed features; no vendor or model default) |
 | Embeddings | `BAAI/bge-small-en-v1.5` (384-d), served by a FastAPI `embedding-service` |
 | Reranker | `BAAI/bge-reranker-base`, served by a FastAPI `reranker-service` |
 | Vector DB | Qdrant |
@@ -327,7 +332,7 @@ enterprise-ai-platform/
 - Docker Desktop / Docker Engine with Compose v2
 - Python 3.11+ (for running the backend or tests outside Docker; CI covers 3.11–3.13)
 - Node.js 20+ (for the frontend outside Docker)
-- An API key for Groq or another OpenAI-compatible chat-completions provider
+- A base URL, API key, and model ID for any OpenAI-compatible chat-completions endpoint
 - A machine with enough RAM for PostgreSQL, Qdrant, Neo4j, and the two BGE model
   services; the first run builds images and downloads model weights into named volumes
 
@@ -343,11 +348,19 @@ Set these values in `.env`:
 
 | Variable | Why |
 |----------|-----|
-| `GROQ_API_KEY` | API key for the chat endpoint (Groq by default). Required for LLM-backed answers and benchmark runs. |
+| `LLM_BASE_URL` | Required for LLM-backed features. Base URL of your OpenAI-compatible endpoint; the client appends `/chat/completions`. There is no default vendor or URL. |
+| `LLM_API_KEY` | Required for LLM-backed features. Bearer key for that endpoint. |
+| `LLM_MODEL` | Required for LLM-backed features. Model ID sent with each chat-completions request. |
 | `SECRET_KEY` | JWT signing secret. Set a long random value; outside `APP_ENV=development` the backend refuses to boot without it. |
 | `NEO4J_PASSWORD` | Required by Compose — there is no baked-in default; Compose fails fast if it is unset. |
 | `SEED_DEFAULT_PASSWORD` | Base for the demo account passwords (`<base>-<role>`). Required outside development; in development an unset value generates a random one-time password for newly created accounts and prints it. Set it for stable credentials. |
-| `LLM_BASE_URL` | Optional. OpenAI-compatible base URL, default `https://api.groq.com/openai/v1`. `GROQ_API_KEY` and `GROQ_MODEL` hold the active provider's key and model. |
+
+`LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` have no defaults. If any are missing,
+LLM-backed features fail with an `LLMError` naming the missing variables; the app can
+still boot, but answer generation, LLM classification, query enhancement, and benchmark
+runs need a configured endpoint. The optional LLM judge is off by default; when enabled
+it uses the same endpoint and key, and its model id comes from `EVAL_JUDGE_MODEL`
+(optional; defaults to `LLM_MODEL`).
 
 `.env.example` documents the rest (`DATABASE_URL`, `QDRANT_HOST`, `NEO4J_URI`,
 `EMBEDDING_SERVICE_URL`, `RERANKER_SERVICE_URL`, retrieval and chunking knobs,
@@ -471,8 +484,12 @@ Full reference: [`.env.example`](./.env.example) and
 
 **Required to run the stack**
 
-- `GROQ_API_KEY` — API key for the chat endpoint (the variable name is historical; it
-  holds the active OpenAI-compatible provider's key)
+- `LLM_BASE_URL` — base URL of any OpenAI-compatible chat-completions endpoint; the
+  client appends `/chat/completions`. Required for LLM-backed features; no default
+- `LLM_API_KEY` — bearer API key for that endpoint. Required for LLM-backed features;
+  no default
+- `LLM_MODEL` — model ID sent with each request. Required for LLM-backed features; no
+  default
 - `SECRET_KEY` — JWT signing secret. Enforced at boot outside development; in
   development, auth fails until it is set
 - `NEO4J_PASSWORD` — Neo4j password; Compose fails fast if unset
@@ -483,8 +500,8 @@ Full reference: [`.env.example`](./.env.example) and
 
 **Commonly adjusted**
 
-- `LLM_BASE_URL` — optional OpenAI-compatible chat-completions base URL (default Groq)
-- `GROQ_MODEL` — model ID passed to the chat endpoint (default `openai/gpt-oss-120b`)
+- `EVAL_JUDGE_MODEL` — optional judge model id when `EVAL_JUDGE_ENABLED=true`; defaults
+  to `LLM_MODEL` and shares the configured endpoint and key
 - `DATABASE_URL`, `QDRANT_HOST`, `QDRANT_PORT`, `NEO4J_URI`, `EMBEDDING_SERVICE_URL`,
   `RERANKER_SERVICE_URL`
 - `RETRIEVAL_STRATEGY` (`hybrid` default, or `vector`), `RETRIEVAL_TOP_N` (50),
@@ -547,12 +564,13 @@ metrics, per-question details, and latency to PostgreSQL (`evaluation_runs`).
 
 The gate compares a run against `backend/tests/evaluation/baseline.json` and fails on
 missing metrics, tolerance breaches, empty populations, or a dataset/config hash
-mismatch. The committed baseline is a `--repeats 2` recording on the pinned stack
-(hybrid retrieval, reranker on, enhancement off, top-k 8). **The baseline predates the
-latest metric and context-alignment fixes** (unit-bearing fact matching, scoring
-against the sources the model actually saw, judge handling) and was deliberately not
-re-recorded; regenerate it on the pinned stack before using live comparisons as a
-quality gate. Formula details and gate policy:
+mismatch. The committed baseline is a `--repeats 2` recording on an **earlier
+provider/model stack** (hybrid retrieval, reranker on, enhancement off, top-k 8).
+**The baseline predates the latest metric and context-alignment fixes** (unit-bearing
+fact matching, scoring against the sources the model actually saw, judge handling)
+**and the provider-neutral config fields**, and was deliberately not re-recorded;
+regenerate it on your configured stack before using live comparisons as a quality
+gate. Formula details and gate policy:
 [`docs/evaluation/README.md`](./docs/evaluation/README.md).
 
 **CI vs. live.** The Eval Quality Gate workflow runs deterministic metric/planner unit
@@ -577,7 +595,7 @@ The deterministic replay in CI works regardless.
 ```bash
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
-pytest                  # 361 non-live tests: 305 unit + 56 integration/e2e
+pytest                  # 362 non-live tests: 306 unit + 56 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -591,12 +609,14 @@ pytest -m live          # 5 live-infrastructure tests (Docker stack required)
   deselected by default via `pytest.ini`; they assume `docker compose up -d` and a
   seeded stack.
 
-Pytest reads settings from `.env`, so `SECRET_KEY` must be set. CI sets
-`SECRET_KEY=ci-secret-key` and `DATABASE_URL=sqlite+aiosqlite:///./ci_test.db`.
+Pytest reads settings from `.env`, so `SECRET_KEY` must be set. CI sets only
+`SECRET_KEY=ci-secret-key` and `DATABASE_URL=sqlite+aiosqlite:///./ci_test.db`; the
+test fixtures inject dummy `LLM_*` values and use faked providers, so CI needs no LLM
+provider secret.
 
 What CI runs:
 
-- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 361
+- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 362
   non-live tests) on Python 3.11, 3.12, and 3.13.
 - **Eval Quality Gate** ([workflow](./.github/workflows/eval-gate.yml)): five
   deterministic test modules plus the recorded-baseline replay. The live benchmark job
@@ -703,7 +723,7 @@ python -m app.mcp.enterprise_rag_server
 
 Configure the MCP client to launch the same module with the same environment
 (`DATABASE_URL`, `QDRANT_*`, `NEO4J_*`, `EMBEDDING_SERVICE_URL`, `RERANKER_SERVICE_URL`,
-`GROQ_API_KEY`, `SECRET_KEY`). The servers are documented in
+`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `SECRET_KEY`). The servers are documented in
 [`docs/architecture/README.md`](./docs/architecture/README.md#mcp-servers) and the
 diagram [`mcp-architecture.mmd`](./docs/architecture/diagrams/mcp-architecture.mmd).
 
@@ -768,8 +788,8 @@ MIT — see [`LICENSE`](./LICENSE).
 
 ## Acknowledgements
 
-Built with FastAPI, LangGraph, Qdrant, Neo4j, PostgreSQL, Groq/OpenAI-compatible
-chat completions, BGE models via sentence-transformers, Next.js, Prometheus, Grafana,
+Built with FastAPI, LangGraph, Qdrant, Neo4j, PostgreSQL, any OpenAI-compatible
+chat-completions endpoint, BGE models via sentence-transformers, Next.js, Prometheus, Grafana,
 OpenTelemetry, and the MCP Python SDK — all open-source foundations that make this
 kind of platform possible.
 

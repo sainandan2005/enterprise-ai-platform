@@ -116,12 +116,25 @@ mismatch" in backend logs and rebuild the Qdrant collection/reindex with the cor
 model. See
 [Deployment § Embedding dimension check](../deployment/README.md#embedding-dimension-check).
 
-## Groq 429 / rate limit
+## LLM 429 / rate limit
 
-Free-tier keys have low RPM. Retry after backoff; check `LLMError` in backend logs. The
-client's retry policy is tuned for Groq; other providers may need their own throttling.
-The live evaluation is the heaviest consumer — a full run costs roughly 56k tokens and
-~114 calls on the pinned stack, so repeats may not fit a daily quota.
+Rate limits depend on your provider and plan. `OpenAICompatibleLLM` retries transient
+HTTP 429 responses up to four times, waiting for the delay named by `Retry-After` or
+`x-ratelimit-reset-tokens` (or a bounded backoff when neither is present). If a 429
+reports an exhausted daily cap, it fails fast with an `LLMError` instead of retrying —
+check the backend log and your provider's usage dashboard. No tier, quota, or throttling
+policy is assumed by the app. The live evaluation is the heaviest consumer — roughly
+56k tokens and ~114 calls for a full run on the pinned reference stack — so size
+`--repeats` against your own rates and limits.
+
+## "LLM is not configured" / missing LLM settings
+
+`LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` are all required for LLM-backed features
+and have no defaults. The app can boot without them, but the first LLM call raises an
+`LLMError` naming the missing variables; classification then falls back to keywords and
+answer generation fails. Set all three in `.env` (any OpenAI-compatible
+`/chat/completions` endpoint) and restart the backend. The optional judge uses the same
+endpoint and key; `EVAL_JUDGE_MODEL` defaults to `LLM_MODEL`.
 
 ## Missing SECRET_KEY
 
@@ -148,12 +161,14 @@ documents remain un-reindexable through the endpoint.
 
 ## Evaluation endpoint returns 403 or a run looks wrong
 
-`/api/v1/evaluation/*` requires Administrator or Engineering. A live run needs an LLM
-key and the benchmark's 8 `seed-*` documents indexed — the seeder now indexes them on a
-healthy stack (re-run it if indexing was skipped). Note that the committed baseline
-predates the latest metric/context-alignment fixes and was not re-recorded, so a live
-run can differ from it for that reason; re-record before gating on live numbers. The
-deterministic CI replay
+`/api/v1/evaluation/*` requires Administrator or Engineering. A live run needs the
+configured LLM provider (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and the benchmark's
+8 `seed-*` documents indexed — the seeder now indexes them on a healthy stack (re-run it
+if indexing was skipped). Note that the committed baseline was recorded on an earlier
+provider/model stack and predates the latest metric/context-alignment fixes and the
+provider-neutral config fields; it was not re-recorded, so a live run (especially on a
+different endpoint/model) can differ or fail a config check for that reason; re-record
+before gating on live numbers. The deterministic CI replay
 (`python scripts/eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`)
 is unaffected. See [Evaluation](../evaluation/README.md).
 
@@ -167,8 +182,9 @@ python -m app.mcp.enterprise_rag_server
 ```
 
 The MCP servers need the same environment as the backend (`DATABASE_URL`, Qdrant,
-Neo4j, embedding/reranker URLs, `SECRET_KEY`, `GROQ_API_KEY`). They are stdio processes
-for trusted local clients; there is no Bearer-token auth on MCP.
+Neo4j, embedding/reranker URLs, `SECRET_KEY`, `LLM_BASE_URL`, `LLM_API_KEY`,
+`LLM_MODEL`). They are stdio processes for trusted local clients; there is no
+Bearer-token auth on MCP.
 
 ## Admin login succeeds but dashboard data is missing
 

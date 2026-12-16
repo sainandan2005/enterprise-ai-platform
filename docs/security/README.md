@@ -175,9 +175,14 @@ Bearer tokens and are not an HTTP surface.
 
 ## Secrets management
 
-- `GROQ_API_KEY`, `SECRET_KEY`, `NEO4J_PASSWORD`, `SEED_DEFAULT_PASSWORD`, and database
+- `LLM_API_KEY`, `SECRET_KEY`, `NEO4J_PASSWORD`, `SEED_DEFAULT_PASSWORD`, and database
   passwords live in `.env`, which is gitignored. `.env.example` contains placeholders
-  only.
+  only. The LLM endpoint and model (`LLM_BASE_URL`, `LLM_MODEL`) are configuration, not
+  secrets, but are supplied through the same environment.
+- **`LLM_API_KEY` has no default** and is required for LLM-backed features along with
+  `LLM_BASE_URL` and `LLM_MODEL`; any OpenAI-compatible endpoint works. No vendor key,
+  URL, or model is bundled with the repository, and no provider key is required for
+  the hermetic test suite or CI.
 - `SECRET_KEY` and `NEO4J_PASSWORD` have no production-usable defaults; Compose fails
   fast if `NEO4J_PASSWORD` is unset, and non-development boot fails without
   `SECRET_KEY`.

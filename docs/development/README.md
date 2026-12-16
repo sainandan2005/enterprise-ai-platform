@@ -39,7 +39,7 @@ specs/                         engineering specifications
 ## Local setup
 
 ```bash
-cp .env.example .env          # set GROQ_API_KEY, SECRET_KEY, NEO4J_PASSWORD, SEED_DEFAULT_PASSWORD
+cp .env.example .env          # set LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, SECRET_KEY, NEO4J_PASSWORD, SEED_DEFAULT_PASSWORD
 docker compose up -d postgres qdrant neo4j embedding-service reranker-service
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
@@ -61,7 +61,8 @@ Notes:
   the tests; `requirements.txt` alone is enough to run the app.
 - The backend reads `.env` from `backend/.env` or the repository root. Without
   `SECRET_KEY`, auth endpoints raise and the integration/e2e tests fail; without a
-  valid `GROQ_API_KEY` / `LLM_BASE_URL`, LLM-backed answers cannot be generated.
+  valid `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`, LLM-backed answers cannot be
+  generated and the client raises an `LLMError` naming the missing variables.
 - `python -m app.seed` creates missing demo users and business rows, MERGEs the Neo4j
   demo graph (non-destructive), and chunks/embeds/indexes the eight sample documents
   into Qdrant when the embedding service and Qdrant are reachable. It is idempotent and
@@ -131,7 +132,7 @@ containers and do not call the REST API.
 
 ```bash
 cd backend
-pytest                  # 361 non-live tests: 305 unit + 56 integration/e2e
+pytest                  # 362 non-live tests: 306 unit + 56 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -152,7 +153,6 @@ Pytest loads settings from `.env` as well as the environment. CI runs:
 
 ```yaml
 env:
-  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
   SECRET_KEY: ci-secret-key
   DATABASE_URL: sqlite+aiosqlite:///./ci_test.db
 run: pytest -q --tb=short
@@ -160,7 +160,9 @@ run: pytest -q --tb=short
 
 Locally, make sure `SECRET_KEY` is set (for example via your `.env`). Without it, all
 auth-dependent integration/e2e tests fail with "SECRET_KEY is not configured".
-`GROQ_API_KEY` can be absent for the non-live suite.
+The hermetic suite needs no LLM provider secret: `tests/conftest.py` supplies dummy
+`LLM_API_KEY`, `LLM_MODEL`, and `LLM_BASE_URL` defaults and the tests use faked
+providers. CI passes no LLM secret.
 
 Frontend checks:
 
@@ -179,14 +181,15 @@ are the CI gates.
 - Dataset: `backend/app/evaluation/datasets/retrieval_benchmark.json` — 57 questions
   over 8 seeded documents (49 answerable, 8 unanswerable).
 - Baseline: `backend/tests/evaluation/baseline.json`, recorded with `--repeats 2` on
-  the pinned stack **before** the latest metric/context-alignment fixes. It was not
-  re-recorded; see [Limitations § Evaluation](../limitations.md#evaluation). Re-record
-  it on the pinned stack before treating a live comparison as a quality gate.
+  an **earlier provider/model stack** and **before** the latest metric/context-alignment
+  fixes and the provider-neutral config fields. It was not re-recorded; see
+  [Limitations § Evaluation](../limitations.md#evaluation). Re-record it on your
+  configured stack before treating a live comparison as a quality gate.
 - Gate: run from `backend/`:
 
   ```bash
   python scripts/eval_gate.py                     # live run and compare
-  python scripts/eval_gate.py --update-baseline   # accept a new baseline (pinned stack only)
+  python scripts/eval_gate.py --update-baseline   # accept a new baseline (your configured stack only)
   python scripts/eval_gate.py --repeats 3         # average three live runs
   python scripts/eval_gate.py --metrics-file run.json
   ```
@@ -198,7 +201,8 @@ are the CI gates.
   python scripts/eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only
   ```
 
-- The live benchmark is manual and needs an API key plus the seeded corpus indexed.
+- The live benchmark is manual and needs `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`
+  configured, plus the seeded corpus indexed.
   The seeder now indexes the eight `seed-*` documents when Qdrant and the embedding
   service are reachable, so a healthy stack has the expected corpus (re-run the seeder
   if indexing was skipped). The deterministic replay in CI works without infra. See
@@ -227,7 +231,8 @@ Documentation changes should keep claims aligned with the code at HEAD:
 ## Implementation notes & deviations
 
 See [implementation-notes.md](./implementation-notes.md) for deliberate choices a spec
-reader might not expect: `LLM_BASE_URL` provider routing, query enhancement defaulting
+reader might not expect: provider-neutral `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`
+configuration, query enhancement defaulting
 to off (FR-015), `relationship_query` planning two tools (FR-028), live tests being
 opt-in (FR-050), streaming bypassing the graph's aggregate node, demo password
 handling, the design of the chat surface, and how the UI derives cited sources from

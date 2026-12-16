@@ -130,11 +130,13 @@ rejected). The prompt asks for `LIMIT 25`; the code does not enforce it.
 | `/evaluation/results` | GET | Administrator, Engineering | Latest 50 evaluation runs with metrics and config |
 | `/evaluation/benchmarks` | GET | Administrator, Engineering | Comparative per-configuration view |
 
-A run executes the 57-question dataset against the live configured stack (LLM
-required) and persists the run to PostgreSQL. The committed baseline predates the
-latest metric/context-alignment fixes and was not re-recorded; see
-[Evaluation](../evaluation/README.md). This is separate from the CI baseline replay,
-which uses `backend/scripts/eval_gate.py`.
+A run executes the 57-question dataset against the live configured stack (a configured
+LLM provider is required: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and persists the
+run to PostgreSQL, including the generation model and endpoint in its config snapshot.
+The committed baseline was recorded on an earlier provider/model stack and predates the
+latest metric/context-alignment fixes and provider-neutral config fields; it was not
+re-recorded. See [Evaluation](../evaluation/README.md). This is separate from the CI
+baseline replay, which uses `backend/scripts/eval_gate.py`.
 
 ---
 

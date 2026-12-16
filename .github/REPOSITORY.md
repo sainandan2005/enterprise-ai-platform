@@ -13,7 +13,10 @@ Notes:
 - "Reference architecture / portfolio project" is deliberate framing; avoid
   "production-ready" or "production-grade".
 - Do not list `chroma` or `openai-api` as topics — the stack uses Qdrant, Neo4j,
-  PostgreSQL, and an OpenAI-compatible chat endpoint (Groq by default), not Chroma or
+  PostgreSQL, and an operator-configured OpenAI-compatible chat endpoint (via
+  `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`; no vendor or model default), not Chroma or
   the OpenAI API specifically.
+- Keep the description provider-neutral: do not name an LLM vendor, model id, quota, or
+  pricing assumption; the project makes none.
 - Do not claim conversation memory, standalone keyword retrieval, Bearer-authenticated
   MCP, or CI live-metric gating; see [`docs/limitations.md`](../docs/limitations.md).

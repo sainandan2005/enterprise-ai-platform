@@ -44,7 +44,8 @@ and shows its work through citations and an evaluation harness. It is composed o
   evaluation runs), Qdrant (chunks + vectors), Neo4j 5 Community (org graph)
 - **AI services**: `embedding-service` (BAAI/bge-small-en-v1.5, FastAPI on :8001) and
   `reranker-service` (BAAI/bge-reranker-base, FastAPI on :8002); chat completions go
-  to an OpenAI-compatible endpoint (Groq by default, configurable via `LLM_BASE_URL`)
+  to any OpenAI-compatible endpoint you configure with `LLM_BASE_URL`, `LLM_API_KEY`,
+  and `LLM_MODEL` (all required for LLM-backed features; no vendor or model default)
 - **MCP servers**: four **stdio** servers built with the MCP Python SDK (`FastMCP`):
   Enterprise RAG, SQL, Graph, Filesystem. They are local processes, not containers,
   and they do not call the backend over HTTP
@@ -55,8 +56,9 @@ and shows its work through citations and an evaluation harness. It is composed o
   Prometheus metrics
 - **Evaluation**: a 57-question benchmark (49 answerable, 8 unanswerable) over 8 seeded
   documents, with a deterministic baseline-replay gate in CI and a manual live gate. The
-  committed baseline predates the latest metric/context-alignment fixes and was not
-  re-recorded; see [Evaluation](./evaluation/README.md)
+  committed baseline predates the latest metric/context-alignment fixes and the
+  provider-neutral config fields and was not re-recorded; see
+  [Evaluation](./evaluation/README.md)
 
 ## What's in the box
 

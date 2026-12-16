@@ -299,27 +299,34 @@ any shared deployment.
   author. It is useful for comparing configurations and catching regressions, not for
   making general claims about model or retrieval quality. Eight documents is a
   vocabulary, not a corpus.
-- **The retrieval baseline is one pinned stack.** The committed baseline records hybrid
-  retrieval with the reranker enabled and query enhancement disabled on Groq
-  `openai/gpt-oss-120b` with BGE models. A different model, provider, chunking setting,
-  or strategy changes the config fingerprint and therefore must not be compared to
-  this baseline as if it were the same configuration.
+- **The retrieval baseline is one historical provider/model stack.** The committed
+  baseline records hybrid retrieval with the reranker enabled and query enhancement
+  disabled, BGE embedding/reranker models, and a generation endpoint/model that predates
+  the provider-neutral config refactor. A different model, endpoint, chunking setting,
+  or strategy changes the config fingerprint and therefore must not be compared to this
+  baseline as if it were the same configuration.
 - **The live gate is manual.** CI replays the recorded `baseline.json` and runs
   deterministic metric tests; it does not call an LLM, does not touch Qdrant, and does
-  not measure live retrieval quality. A live run needs the full stack plus the seeded
-  corpus and an API key. There is no scheduled or pre-merge live benchmark.
+  not measure live retrieval quality. A live run needs the full stack, the seeded
+  corpus, and a configured LLM provider (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`).
+  There is no scheduled or pre-merge live benchmark.
 - **Live runs are noisy and cost tokens.** Answer/tool metrics move by up to roughly
   0.05 between identical runs; the gate recommends `--repeats N` and the committed
   baseline is a two-run average. A full run is ~56k tokens over ~114 calls on the
-  pinned stack. A live rerun on a free-tier quota may not fit several repeats.
-- **The committed baseline predates the latest metric fixes.** After the baseline was
-  recorded, the evaluation gained unit-bearing fact-boundary matching, alignment of
+  pinned reference stack. Token counts are provider-independent: compare them with your
+  own provider's rates and limits and choose a repeat count within your budget.
+- **The committed baseline predates the latest metric fixes and the provider-neutral
+  config fields.** After the baseline was recorded on an earlier provider/model stack,
+  the evaluation gained unit-bearing fact-boundary matching, alignment of
   claims/citations to the exact selected and renumbered sources the model saw, and
-  corrected optional-judge handling. `baseline.json` was kept as the recorded artifact
-  and was not re-recorded, so a live run against it may differ (or fail a tolerance) for
-  reasons unrelated to a code regression. Re-record it on the pinned stack before using
-  live comparisons as a quality gate. The deterministic CI replay still verifies the
-  gate wiring against the committed payload.
+  corrected optional-judge handling; the config snapshot also gained
+  `generation_model`/`generation_base_url` and optional-judge defaults. `baseline.json`
+  was kept as the recorded artifact and was not re-recorded, so a live run against it
+  may differ (or fail a tolerance) for reasons unrelated to a code regression, and a run
+  on a different endpoint/model is expected to be refused as a config/fingerprint
+  mismatch. Re-record it on your configured stack before using live comparisons as a
+  quality gate. The deterministic CI replay still verifies the gate wiring against the
+  committed payload.
 - **Most answer metrics are deterministic lexical checks, not semantic judgments.**
   `answer_correctness` is required-fact coverage; `claim_faithfulness`, `groundedness`,
   and citation metrics are string/overlap checks now scored against the exact sources
@@ -423,8 +430,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **361 non-live
-  tests (305 unit + 56 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **362 non-live
+  tests (306 unit + 56 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling
@@ -436,12 +443,20 @@ tests.
 
 ## Provider and configuration notes
 
-- **Only the chat endpoint is provider-portable.** `LLM_BASE_URL` + `GROQ_API_KEY` +
-  `GROQ_MODEL` target any OpenAI-compatible `/chat/completions` endpoint. The
-  embedding and reranker services are BGE-specific FastAPI wrappers with their own
-  environment variables; swapping them is a model-serving change, not a URL change.
-- **Groq-specific rate-limit handling remains the default.** The LLM client's retry
-  policy is tuned for Groq's 429s; other providers may need their own throttling.
+- **Only the chat endpoint is provider-portable.** `LLM_BASE_URL`, `LLM_API_KEY`, and
+  `LLM_MODEL` target any OpenAI-compatible `/chat/completions` endpoint through
+  `OpenAICompatibleLLM`; all three are required and have no defaults. The embedding and
+  reranker services are BGE-specific FastAPI wrappers with their own environment
+  variables; swapping them is a model-serving change, not a URL change. The optional
+  evaluation judge shares the configured endpoint and key and can use a different model
+  id via `EVAL_JUDGE_MODEL` (defaults to `LLM_MODEL`).
+- **Rate-limit handling is generic and there is no quota assumption.** The client retries
+  transient HTTP 429 responses (up to four times) using `Retry-After`,
+  `x-ratelimit-reset-tokens`, or a bounded backoff, and fails fast with an `LLMError`
+  when a response advertises an exhausted daily cap. Providers differ in how they
+  report limits and pricing; no vendor-specific throttling policy, tier, or token quota
+  is assumed. Monitor your own usage via the token counters and configure retries/budget
+  for your provider.
 - **Config lives in environment variables and is read at startup.** Some settings are
   cached via `lru_cache`; changing `.env` requires a backend restart. There is no
   hot-reload of retrieval settings or admin UI for configuration.
@@ -460,7 +475,7 @@ tests.
 | Retrieval | Vector + hybrid (BM25 + RRF), optional rerank, optional enhancement, metadata filters, traces | Meaningful parent–child expansion, standalone lexical strategy, embedding-model migration tooling |
 | Agent | LangGraph classify → plan → tools → aggregate; streaming path; fixed category plans; calculator | Conversation memory, dynamic planning, clarifying questions, web search, multi-agent coordination |
 | Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language Cypher guarded by regex; seeded business tables and MERGE-only org graph | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results |
-| Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge | Refresh/re-record the baseline after the metric fixes; larger independent dataset, scheduled live runs, judge calibration |
+| Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge with optional model override | Refresh/re-record the baseline after the metric fixes and provider-neutral config changes; larger independent dataset, scheduled live runs, judge calibration |
 | Observability | JSON logs + LogTap admin buffer, Prometheus endpoint scraping backend + Qdrant, provisioned Grafana datasource/dashboard, OTLP collector with manual spans and admin log/status views | Trace backend/UI, auto-instrumentation packages, model-service metrics, alerting, retention |
 | UI | Next.js pages: login, chat with streaming/citations/history, 401 refresh/replay, Stop/cancel, mobile sources overlay; documents; evaluation; admin users/collections/logs with fixed CRUD and visible errors | Frontend test suite, accessibility audit, error/empty-state hardening beyond the fixed flows |
 | Security | JWT + rotating refresh tokens, revocation of both tokens on logout, RBAC, Qdrant ACL mirrored by document metadata endpoints (fail-closed empty roles), tokenizer/allowlist SQL guard, `is_relative_to` filesystem sandbox, verify router unmounted outside non-prod envs | MCP auth, tenant isolation, password-reset token revocation, rate limiting/lockout, policy-enforced document labels, prompt-injection defences |
@@ -488,6 +503,9 @@ corresponding item here **and** the places that repeat the claim:
   SQL, lifecycle, auth and deployment diagrams.
 - Baseline staleness: README Evaluation, `docs/evaluation/README.md`, and the
   evaluation diagram.
+- Provider/model configuration: README Environment variables and Testing,
+  `docs/deployment/README.md`, `docs/development/implementation-notes.md`,
+  `docs/evaluation/README.md`, specs, and the LLM/env diagrams.
 
 If you change code in a way that alters a claim here, change the docs in the same
 commit. The README is a description of the code at HEAD, not an aspiration.

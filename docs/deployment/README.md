@@ -7,13 +7,13 @@ the application processes outside Docker during development. Compose is a
 
 ## Docker Compose (recommended for a demo)
 
-Prerequisites: Docker Desktop / Docker Engine with Compose v2, plus an API key for
-Groq or another OpenAI-compatible chat-completions provider. The first run builds
+Prerequisites: Docker Desktop / Docker Engine with Compose v2, plus a base URL, API key,
+and model ID for any OpenAI-compatible chat-completions endpoint. The first run builds
 images and downloads BGE model weights into named volumes.
 
 ```bash
 cp .env.example .env
-# Edit .env: set GROQ_API_KEY, SECRET_KEY, NEO4J_PASSWORD, SEED_DEFAULT_PASSWORD
+# Edit .env: set LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, SECRET_KEY, NEO4J_PASSWORD, SEED_DEFAULT_PASSWORD
 docker compose up -d --build
 docker compose ps
 curl http://localhost:8000/api/v1/ready
@@ -76,7 +76,8 @@ npm run dev
 ```
 
 The backend reads `.env` from `backend/.env` or the repository root (`app/config.py`
-uses `env_file=(".env", "../.env")`). `SECRET_KEY` must be set for auth and tests.
+uses `env_file=(".env", "../.env")`). `SECRET_KEY` must be set for auth and tests, and
+`LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` must be set for LLM-backed features.
 `scripts/dev-up.ps1` wraps these steps: it starts the infrastructure, waits for model
 health, runs the seeder (including sample-document indexing), starts the backend and
 frontend, and prints the correct `<SEED_DEFAULT_PASSWORD>-<role>` credential scheme.
@@ -90,9 +91,9 @@ settings the app reads. The critical ones:
 
 | Variable | Required? | Notes |
 |----------|-----------|-------|
-| `GROQ_API_KEY` | Yes for LLM answers | API key for the configured OpenAI-compatible chat endpoint. The name is historical; it holds the active provider's key. |
-| `LLM_BASE_URL` | Optional | OpenAI-compatible chat-completions base URL. Default `https://api.groq.com/openai/v1`. Point it at another provider to route chat without code changes. |
-| `GROQ_MODEL` | Optional | Model ID sent to the chat endpoint. Default `openai/gpt-oss-120b`. |
+| `LLM_BASE_URL` | Yes for LLM-backed features | Base URL of any OpenAI-compatible chat-completions endpoint. The client appends `/chat/completions`. **No default** vendor or URL. |
+| `LLM_API_KEY` | Yes for LLM-backed features | Bearer API key sent to that endpoint. **No default.** |
+| `LLM_MODEL` | Yes for LLM-backed features | Model ID sent with every request. **No default** model. |
 | `SECRET_KEY` | Yes | JWT signing secret. Outside `APP_ENV=development` the backend refuses to boot without it; in development, token issuance fails until it is set. |
 | `NEO4J_PASSWORD` | Yes | **Required.** Compose fails fast if unset — no default password is baked in. |
 | `SEED_DEFAULT_PASSWORD` | Yes outside development | Base for demo account passwords: `<base>-<role-lowercase>`, e.g. `...-administrator`. In development an unset value generates a random one-time password for newly created accounts (printed in the seed log); outside development the seeder refuses to create users without it. Existing accounts are never reset by seeding. |
@@ -104,10 +105,28 @@ settings the app reads. The critical ones:
 | `GRAFANA_USER`, `GRAFANA_PASSWORD` | Optional | Grafana admin credentials; Compose falls back to Grafana's default admin values when unset, so change them for any shared host. |
 | `APP_ENV` | Optional | `development` default. `verify/*` routes are mounted only in development/staging/test (case-insensitive); anything else yields no routes. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional in Compose | Compose sets it to `http://otel-collector:4318`; local default is `http://localhost:4318`. |
+| `EVAL_JUDGE_ENABLED` | Optional | `false` by default. Enables the optional LLM-as-judge in evaluation; it never replaces deterministic scores. |
+| `EVAL_JUDGE_MODEL` | Optional | Judge model id used when the judge is enabled. Defaults to `LLM_MODEL`; shares the configured endpoint and key. |
 
 Retrieval, chunking, enhancement, context, upload, and observability knobs are
 documented in `.env.example` and the [README](../../README.md#environment-variables).
 `ENABLE_PARENT_CHILD` in `.env.example` is not read by the app.
+
+### LLM provider configuration
+
+The application is vendor-neutral. `backend/app/tools/llm.py` defines
+`OpenAICompatibleLLM`, which calls `LLM_BASE_URL + /chat/completions` with a Bearer
+`LLM_API_KEY` and the `LLM_MODEL` id. All three variables are required for LLM-backed
+features and ship with no defaults; if any is missing, the client raises an `LLMError`
+naming the unset variable (the app can still boot, but classification falls back to
+keywords and answer generation/benchmark runs fail). No vendor-specific env names are
+read. The optional judge shares the endpoint and key and may use a different model id
+via `EVAL_JUDGE_MODEL` (defaults to `LLM_MODEL`).
+
+The client retries HTTP 429 responses using provider hints (`Retry-After`,
+`x-ratelimit-reset-tokens`) or a bounded backoff, and fails fast with an `LLMError` on
+a daily-cap response instead of looping. No quota, pricing, or rate-limit plan is
+assumed; a 429 contract is between you and your provider.
 
 ### Embedding dimension check
 

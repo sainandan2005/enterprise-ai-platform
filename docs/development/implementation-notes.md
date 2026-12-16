@@ -7,24 +7,38 @@ intentional deviations.
 
 ---
 
-## The LLM endpoint is configurable from `.env`
+## The LLM endpoint is fully configuration-driven
 
-`GroqLLM` calls an OpenAI-compatible `/chat/completions` endpoint. The base URL
-comes from `LLM_BASE_URL` and defaults to Groq; `GROQ_API_KEY` and `GROQ_MODEL`
-keep their historical names but hold the active provider's key and model. This
-lets a developer test another compatible provider without touching code:
+`OpenAICompatibleLLM` (`app/tools/llm.py`) calls any OpenAI-compatible
+`/chat/completions` endpoint. `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` are all
+required for LLM-backed features and have **no defaults** — no vendor, URL, or model is
+built in. The app can boot with them unset, but an attempted call raises an `LLMError`
+naming the missing variables:
 
 ```dotenv
-LLM_BASE_URL=https://api.tokenrouter.com/v1
-GROQ_API_KEY=<provider key>
-GROQ_MODEL=<provider model id>
+LLM_BASE_URL=https://your-provider.example/v1
+LLM_API_KEY=<your-api-key>
+LLM_MODEL=<your-model-id>
 ```
 
-Both regular completions and streaming use the same endpoint. The evaluation
-config snapshot records a non-default `generation_base_url`, so a run on another
-provider changes the config fingerprint and cannot silently compare against the
-Groq baseline. Groq-specific rate-limit behavior (the 429 retry policy) remains
-the default; other providers may need their own throttling policy.
+The client appends `/chat/completions` to `LLM_BASE_URL`, sends a Bearer
+`LLM_API_KEY`, and puts `LLM_MODEL` in the request. Regular completions and streaming
+use the same endpoint; the stream parser tolerates usage-only gateway frames
+(`choices: []`) at the end of a stream.
+
+**Rate limits** are handled generically. On HTTP 429 the client retries (up to four
+times) after the delay named by `Retry-After` or `x-ratelimit-reset-tokens`, or a
+bounded default backoff. A 429 whose body advertises a daily cap fails fast with an
+`LLMError` rather than sleeping until reset. No quota, pricing, tier, or rate-limit
+plan is assumed — whatever contract you have with your provider is yours to configure
+and monitor.
+
+**Evaluation config snapshots** always record `generation_model` and
+`generation_base_url`, so switching endpoint or model changes the config fingerprint
+and cannot silently compare against an older baseline. The optional LLM judge is off
+by default (`EVAL_JUDGE_ENABLED=false`); when enabled it uses the same endpoint and
+key, with an optional `EVAL_JUDGE_MODEL` override that defaults to `LLM_MODEL`. Its
+score is recorded alongside deterministic metrics and never replaces them.
 
 ---
 
@@ -173,13 +187,16 @@ guard now uses `Path.resolve` + `Path.is_relative_to`. See
 
 ## The evaluation baseline predates the latest metric fixes
 
-After `baseline.json` was recorded, evaluation changed: unit-bearing facts now use
-digit boundaries (`5 days` no longer matches `25 days`), claims/citations are scored
-against the exact selected/renumbered sources the model saw rather than raw retrieval,
-and optional-judge tuple handling was fixed. The committed baseline was intentionally
-not re-recorded (dataset hash and config fingerprint remain internally consistent), so
-a live run may differ from it for reasons unrelated to a regression. Re-record on the
-pinned stack before gating live numbers; CI only replays the recorded payload. See
+The committed `baseline.json` was recorded on an **earlier provider/model stack**.
+After it was recorded, evaluation changed: unit-bearing facts now use digit boundaries
+(`5 days` no longer matches `25 days`), claims/citations are scored against the exact
+selected/renumbered sources the model saw rather than raw retrieval, optional-judge
+tuple handling was fixed, and the config snapshot gained provider-neutral
+`generation_base_url`/`generation_model` fields (the baseline predates those fields).
+The baseline was intentionally not re-recorded (its dataset hash and config
+fingerprint remain internally consistent), so a live run may differ from it for reasons
+unrelated to a regression. Re-record it on your configured stack before gating live
+numbers; CI only replays the recorded payload. See
 [Evaluation](../evaluation/README.md).
 
 ## Compose and observability wiring were hardened

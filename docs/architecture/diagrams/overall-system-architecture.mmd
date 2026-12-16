@@ -32,7 +32,7 @@ flowchart TB;
         end
     end
 
-    LLM[OpenAI-compatible chat endpoint<br/>Groq default via LLM_BASE_URL]
+    LLM["OpenAI-compatible chat endpoint<br/>LLM_BASE_URL + LLM_API_KEY + LLM_MODEL"]
 
     User --> Browser --> Backend
     CLI --> Backend

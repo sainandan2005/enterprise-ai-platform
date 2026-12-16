@@ -4,5 +4,5 @@ flowchart TB;
     Cchunks["Context chunks<br/>with [Source N] labels"] --> Builder
     Tools["SQL / Graph / Calculator<br/>supplementary tool results"] --> Builder
     Q["User question"] --> Builder
-    Builder --> Final["Final prompt -> LLM endpoint<br/>(OpenAI-compatible; Groq default)"]
+    Builder --> Final["Final prompt -> LLM endpoint<br/>(OpenAI-compatible; configured via LLM_* env)"]
     Note["Streaming path uses the same builder, then streams tokens."]

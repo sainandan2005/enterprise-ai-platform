@@ -1,14 +1,44 @@
 # Changelog
 
+## 1.1.1 — 2026-12-16
+
+Provider-neutral and quota-independent LLM refactor. The platform remains a
+reference architecture, not a production-hardened product; see `docs/limitations.md`.
+
+- **LLM configuration**: the provider contract is now `LLM_BASE_URL`, `LLM_API_KEY`,
+  and `LLM_MODEL`, all required for LLM-backed features with **no defaults**. Any
+  OpenAI-compatible `/chat/completions` endpoint works; the client (`OpenAICompatibleLLM`)
+  appends `/chat/completions` and sends a Bearer key. Missing settings raise an `LLMError`
+  naming the unset variables. Vendor-specific environment names and defaults were removed.
+- **Optional judge**: `EVAL_JUDGE_ENABLED` remains off by default; `EVAL_JUDGE_MODEL` is
+  optional and defaults to `LLM_MODEL`. The judge shares the configured endpoint and key
+  and never replaces deterministic scores. Evaluation config snapshots always record
+  `generation_model` and `generation_base_url` (plus the judge model when enabled).
+- **Quota independence**: rate-limit handling is generic — HTTP 429 responses are retried
+  using `Retry-After` / `x-ratelimit-reset-tokens` or a bounded backoff, and a daily-cap
+  response fails fast with an `LLMError`. No provider tier, free-plan allowance, pricing,
+  or daily token quota is assumed anywhere in the code or docs. Token counters remain as
+  provider-independent cost visibility.
+- **Streaming robustness**: OpenAI-compatible gateways may send usage-only frames
+  (`choices: []`) at the end of a stream; the parser treats them as no-content frames.
+- **Tests/CI**: one new unit test covers the provider/configuration contract (306 unit +
+  56 integration/e2e = 362 non-live; 5 live tests remain opt-in). CI no longer receives a
+  vendor LLM secret; hermetic tests inject dummy `LLM_*` values and use faked providers.
+- **Docs/specs**: README, docs, specs, and `.github` docs are vendor-neutral and
+  quota-independent. `baseline.json` remains a historical artifact recorded on an earlier
+  provider/model stack and predates the metric fixes and provider-neutral config fields;
+  it was not re-recorded and must be re-recorded on the configured stack before gating
+  live runs.
+
 ## 1.1.0 — 2026-12-16
 
 Portfolio/reference-architecture hardening pass. The platform is still a
 single-workstation reference implementation, not a production-hardened product;
 see `docs/limitations.md`.
 
-- **LLM provider**: `LLM_BASE_URL` selects any OpenAI-compatible chat-completions
-  endpoint (Groq default); `GROQ_API_KEY`/`GROQ_MODEL` hold the active provider's
-  credentials. Both completion and streaming paths use the configured endpoint.
+- **LLM provider**: the chat endpoint became configurable via an OpenAI-compatible base
+  URL (superseded by the provider-neutral `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`
+  contract in 1.1.1). Both completion and streaming paths use the configured endpoint.
 - **Evaluation**: unit-bearing numeric facts are digit-bounded (`"5 days"` no longer
   matches `"25 days"`); answer/citation scoring uses the exact selected context
   sources the model saw; the opt-in LLM judge no longer crashes and records
@@ -43,7 +73,7 @@ Initial release of the Enterprise AI Platform.
 - **Retrieval**: Hybrid Search (semantic + BM25-style keyword, RRF), per-request pipeline trace (`/retrieval/explain`), role- and security-level metadata filtering enforced before context construction
 - **AI tools**: SQL tool (read-only validated text-to-SQL), GraphRAG (read-only Cypher on Neo4j), safe arithmetic calculator
 - **Agent**: LangGraph classifier → planner → tool executor → aggregator; minimum-tool routing (source-of-truth first)
-- **LLM**: Groq (configurable model), streaming chat via SSE
+- **LLM**: configurable OpenAI-compatible chat completions, streaming chat via SSE
 - **MCP servers**: enterprise-rag, sql, graph, filesystem
 - **Observability**: structured JSON logs, Prometheus `/metrics`, request tracing hooks, `/admin/status` health matrix
 - **Evaluation**: benchmark dataset, Recall@K / Precision@K / MRR / nDCG, historical runs and benchmark comparison

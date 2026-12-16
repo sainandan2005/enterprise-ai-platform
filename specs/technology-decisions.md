@@ -102,25 +102,30 @@ Spring Boot remains an excellent enterprise framework, but FastAPI better aligns
 
 ## Selected
 
-* Groq API
+* Any OpenAI-compatible chat-completions endpoint, supplied by the operator at deployment time
 
 ### Why
 
-* Extremely low latency
-* Generous free tier
-* Supports multiple open-weight models
-* No local GPU required
+* Vendor-neutral: the application depends only on the OpenAI-compatible `/chat/completions` contract, not on a specific provider
+* Endpoint, key, and model are configuration (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`), so providers and models can be changed without rebuilding the application
+* No local GPU is required when a hosted endpoint is used; self-hosted OpenAI-compatible servers are equally valid
+* Evaluation snapshots record the generation model and endpoint, so a provider or model change is visible in the config fingerprint
+* No quota, pricing tier, or rate-limit plan is assumed; throttling and budgets are the operator's provider contract
 
 ### Alternatives
 
-* Ollama
-* OpenAI
-* Anthropic
-* Gemini
+* Self-hosted inference servers exposing an OpenAI-compatible API
+* Managed OpenAI-compatible providers
+* An internal gateway that exposes an OpenAI-compatible interface over other backends
 
 ### Decision
 
-Groq provides an excellent balance between performance, cost, and ease of development for this project.
+The LLM boundary is defined by the OpenAI-compatible chat-completions protocol and configured
+entirely through the environment: `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` are all
+required for LLM-backed features and have no defaults. The optional evaluation judge shares
+the endpoint and key and may use a different model id via `EVAL_JUDGE_MODEL` (defaults to
+`LLM_MODEL`). Choosing a provider and model is a deployment decision, not a code dependency;
+the project makes no provider-specific quota, tier, or pricing assumption.
 
 ---
 
@@ -213,7 +218,7 @@ Advantages
 Reasons not selected
 
 * Vendor lock-in
-* Free tier limitations
+* Managed-service usage limits and cost structure
 * Less educational value
 * Preference for self-hosted infrastructure
 

@@ -9,7 +9,7 @@ flowchart TD;
     RAG --> Parents["Fetch parent texts<br/>(no extra text at this commit)"]
     Parents --> Ctx["Context engineering:<br/>dedupe, [Source N], token limit"]
     Ctx --> Prompt["build_prompt"]
-    Prompt --> LLM["OpenAI-compatible LLM<br/>(Groq default)"]
+    Prompt --> LLM["OpenAI-compatible LLM<br/>LLM_BASE_URL + LLM_MODEL"]
     LLM --> Answer["Cited answer + citations"]
     Answer --> Persist["Persist messages + citations<br/>+ RetrievalTrace"]
     Persist --> Client["JSON response or SSE stream<br/>to UI / client"]

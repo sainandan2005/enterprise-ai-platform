@@ -33,7 +33,7 @@ flowchart TB;
     Retrieval --> QD
     Agents --> DB --> PG
     Agents --> Graph --> NJ
-    Agents --> LLM[OpenAI-compatible LLM endpoint<br/>Groq default]
+    Agents --> LLM["OpenAI-compatible LLM endpoint<br/>LLM_BASE_URL + LLM_MODEL"]
     Eval --> Retrieval
     MCP --> Agents
     MCP --> Retrieval

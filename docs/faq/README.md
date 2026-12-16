@@ -10,6 +10,21 @@ identity is caller-asserted, observability is partial, and Compose is a
 single-workstation topology. See
 [Limitations and non-goals](../limitations.md) for the full list.
 
+### Which LLM provider does it use?
+
+None by default. `OpenAICompatibleLLM` talks to any OpenAI-compatible
+`/chat/completions` endpoint. Set `LLM_BASE_URL` (the client appends
+`/chat/completions`), `LLM_API_KEY` (sent as a Bearer token), and `LLM_MODEL` — all
+three are required for LLM-backed features and none has a default. If any is missing,
+the first LLM call fails with an `LLMError` naming the unset variables. The application
+makes no quota, tier, pricing, or rate-limit-plan assumption: transient HTTP 429
+responses are retried using provider hints (`Retry-After`,
+`x-ratelimit-reset-tokens`) or bounded backoff, while an advertised daily cap fails
+fast. Evaluation snapshots record the generation model and endpoint, so switching
+provider or model changes the config fingerprint. The optional LLM judge shares the
+endpoint and key, with `EVAL_JUDGE_MODEL` optionally overriding the model id (defaults
+to `LLM_MODEL`).
+
 ### Why FastAPI?
 
 Async-first, typed validation with Pydantic, auto-generated OpenAPI docs, and a large
@@ -121,8 +136,10 @@ runs are stored in PostgreSQL with config and dataset fingerprints. See
 CI runs the deterministic metric/planner tests and replays the **recorded** baseline
 (`eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`). It does
 not run the live LLM benchmark or gate on live metrics; that is a manual step against
-a running stack and seeded corpus. The committed baseline predates the latest metric
-fixes and was not re-recorded, so re-record it before gating a live run on it.
+a running stack and seeded corpus. The committed baseline was recorded on an earlier
+provider/model stack and predates the latest metric fixes and provider-neutral config
+fields; it was not re-recorded, so re-record it on your configured stack before gating
+a live run on it.
 
 ### Does a fresh `docker compose up` give me a searchable corpus?
 

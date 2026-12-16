@@ -21,8 +21,10 @@ section 19.
 
 - `.env` files are listed in `.gitignore` and must never be committed; `.env.example`
   contains placeholders only.
-- `GROQ_API_KEY`, `SECRET_KEY`, `NEO4J_PASSWORD`, `DATABASE_URL` credentials, and
+- `LLM_API_KEY`, `SECRET_KEY`, `NEO4J_PASSWORD`, `DATABASE_URL` credentials, and
   `SEED_DEFAULT_PASSWORD` are supplied through the environment at deploy time.
+  `LLM_BASE_URL` and `LLM_MODEL` are provider/model configuration and have no defaults;
+  all three `LLM_*` values are required for LLM-backed features.
 - `SECRET_KEY` is enforced outside `APP_ENV=development`; `NEO4J_PASSWORD` has no
   default and Compose fails fast if it is unset; `SEED_DEFAULT_PASSWORD` is required
   outside development (in development an unset value generates a random one-time
@@ -30,6 +32,7 @@ section 19.
 - Demo account passwords are derived from `SEED_DEFAULT_PASSWORD` as
   `<base>-<role-lowercase>`; there is no shared hardcoded demo password, and re-running
   the seeder never resets existing users' passwords.
-- No Groq API key is committed to the repository (get your own at
-  <https://console.groq.com/keys>).
+- No LLM provider API key is committed to the repository. Use the key for your own
+  OpenAI-compatible endpoint, supplied only through `.env` or the deployment secret
+  store; the hermetic tests and CI need no provider secret.
 - If you believe a credential has been exposed, rotate it and report it privately.

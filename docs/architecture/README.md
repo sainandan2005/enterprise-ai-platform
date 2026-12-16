@@ -51,7 +51,7 @@ Notes on the topology:
 | `rag/` | Document parsers, recursive token chunker, ingestion service, vector store (Qdrant filter/upsert/scroll), context engineering, prompt builder, query enhancement. |
 | `embeddings/` | HTTP client for the embedding service. |
 | `reranking/` | HTTP client for the reranker service. |
-| `tools/` | Agent tools: `sql_tool.py`, `graph_tool.py`, `calculator.py`, `filesystem.py`, and the OpenAI-compatible `llm.py` client. |
+| `tools/` | Agent tools: `sql_tool.py`, `graph_tool.py`, `calculator.py`, `filesystem.py`, and `llm.py` (`OpenAICompatibleLLM`, configured by `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`). |
 | `graph/` | Neo4j `GraphClient` (health, `run`, demo graph seed). |
 | `security/` | JWT creation/verification/revocation, bcrypt, role guards, metadata authorization helpers (`is_chunk_authorized`). |
 | `evaluation/` | Dataset loading, benchmark runner, deterministic metrics, trajectory/agent scoring, optional judge, gate logic; dataset in `datasets/retrieval_benchmark.json`. |
@@ -219,11 +219,13 @@ only. See [limitations](../limitations.md#security-boundaries).
 
 `build_prompt()` produces a system prompt (role, rules, hallucination/citation policy)
 and a user prompt containing the question, the assembled `[Source N]` context, and
-supplementary tool results formatted as sections. The LLM call targets
-`LLM_BASE_URL` + `/chat/completions` with `GROQ_API_KEY` and `GROQ_MODEL` (defaults:
-Groq, `openai/gpt-oss-120b`). Non-streaming returns a single string; streaming yields
-deltas. Citations are `Citation` objects with document ID, chunk ID, title, source,
-section, page, and excerpt.
+supplementary tool results formatted as sections. The LLM call goes through
+`OpenAICompatibleLLM` to `LLM_BASE_URL` + `/chat/completions`, using `LLM_API_KEY` and
+`LLM_MODEL`; all three are required for LLM-backed features and there is no default
+vendor, URL, or model. Missing configuration raises an `LLMError` naming the unset
+variables. Non-streaming returns a single string; streaming yields deltas (usage-only
+frames from gateways are tolerated). Citations are `Citation` objects with document ID,
+chunk ID, title, source, section, page, and excerpt.
 
 ### 10. Persistence
 
@@ -291,9 +293,15 @@ lifespan (CPU by default; `EMBEDDING_DEVICE`/`RERANKER_DEVICE` can be set), expo
   `{index, score}` list.
 
 The chat LLM is not a local container: it is any OpenAI-compatible chat-completions
-endpoint. Groq is the default (`LLM_BASE_URL=https://api.groq.com/openai/v1`,
-`GROQ_MODEL=openai/gpt-oss-120b`). The variable names are historical; they hold the
-active provider's key and model.
+endpoint, selected entirely by configuration. `LLM_BASE_URL`, `LLM_API_KEY`, and
+`LLM_MODEL` are all required for LLM-backed features — the application ships no default
+provider, URL, or model. `OpenAICompatibleLLM` appends `/chat/completions`, sends a
+Bearer key, and retries transient 429 responses using provider hints (`Retry-After`,
+`x-ratelimit-reset-tokens`) or a bounded backoff; a detected daily-cap response fails
+fast with an `LLMError` rather than looping. The optional evaluation judge shares the
+endpoint and key: `EVAL_JUDGE_ENABLED` turns it on and `EVAL_JUDGE_MODEL` optionally
+overrides the model id (defaults to `LLM_MODEL`). No quota or rate-limit plan is
+assumed.
 
 ## Evaluation architecture
 
@@ -302,15 +310,18 @@ active provider's key and model.
 seeded documents) and runs a benchmark pass: classify/plan trajectory scoring,
 retrieval (with the configured strategy), answer generation, and deterministic metric
 computation. Results are stored in PostgreSQL (`evaluation_runs`) with the config
-snapshot, config fingerprint, dataset hash, per-question details, and latency.
+snapshot — including `generation_model` and `generation_base_url`, reranker/embedding
+settings, and the optional judge model (defaulting to `LLM_MODEL`) — plus the config
+fingerprint, dataset hash, per-question details, and latency.
 
 The gate (`backend/scripts/eval_gate.py`) compares metrics against
 `backend/tests/evaluation/baseline.json` with per-metric tolerances and a config-hash
 match. CI runs deterministic unit tests and a **recorded-baseline replay**
 (`--metrics-file tests/evaluation/baseline.json --check-only`), not a live benchmark.
-The committed baseline predates the latest metric/context-alignment fixes and was not
-re-recorded; see [`docs/evaluation/README.md`](../evaluation/README.md) for gate policy
-and the baseline-staleness note.
+The committed baseline was recorded on an earlier provider/model stack and predates
+both the latest metric/context-alignment fixes and the provider-neutral config fields;
+it was not re-recorded. See [`docs/evaluation/README.md`](../evaluation/README.md) for
+gate policy and the baseline-staleness note.
 
 ## Observability in the architecture
 

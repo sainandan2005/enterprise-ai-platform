@@ -1,6 +1,6 @@
 %% 17. GraphRAG workflow
 flowchart LR;
-    Q[Question] --> LLM[LLM text-to-Cypher<br/>Groq default]
+    Q[Question] --> LLM["LLM text-to-Cypher<br/>configured endpoint"]
     LLM --> Guard["validate_cypher — regex best-effort:<br/>MATCH/WITH/RETURN prefix;<br/>create/merge/delete/set/remove/drop rejected"]
     Guard -->|ok| Neo4j[(Neo4j<br/>graph traversal)]
     Guard -->|no| Reject[Reject -> 4xx envelope]

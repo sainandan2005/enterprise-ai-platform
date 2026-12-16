@@ -20,8 +20,10 @@ There is no single model-agnostic end-to-end score:
 
 The **dataset and scoring code** are model-agnostic: the same questions, gold
 labels, and formulas apply to every stack. A **model sweep** is a separate run
-with a different `config_fingerprint`; it is never compared to the pinned-stack
-baseline as if it were the same configuration.
+with a different `config_fingerprint`; it is never compared to a baseline recorded on
+another provider/model stack as if it were the same configuration. Every snapshot
+records the generation model and base URL (plus embedding/reranker settings and the
+optional judge model), so changing the endpoint or model changes the fingerprint.
 
 ## Populations
 
@@ -106,18 +108,18 @@ taken from the provider's `usage` block. It is reported only when every
 generation reported usage; a provider that stays silent yields no `token_cost`
 rather than an estimate.
 
-`token_cost` is **not the cost of a run**. A run also classifies every question
+`token_cost` is **not the token spend of a run**. A run also classifies every question
 in its trajectory phase, so its real total is well above the ~39 k that answers
 alone cost: the recorded baseline spends **56 168 tokens over 114 calls per run**
-(985 per question), roughly 30 % of it in the trajectory phase. A 200 k/day
-free-tier quota therefore buys three single runs, or one averaged pair with room
-to spare — not the five that budgeting from `token_cost` alone would suggest.
-Budget repeats from `token_cost_run_total` (`llm_calls` calls,
-`token_cost_run_total_per_question` per question), which sums every completion
-the process made during the run, including the planner's own client. Both totals
-are all-or-nothing: one call that hides its usage drops them, so a run is never
-costed low by accident. Baseline figures are per-run means, so a `--repeats 2`
-recording reports the cost of one run, not of the pair.
+(985 per question), roughly 30 % of it in the trajectory phase. Budget repeats from
+`token_cost_run_total` (`llm_calls` calls, `token_cost_run_total_per_question` per
+question), which sums every completion the process made during the run, including the
+planner's own client. These are provider-independent token counts: convert them to
+currency or compare them with your provider's limits using your own rates and plan; no
+quota, tier, or pricing assumption is baked into the harness. Both totals are
+all-or-nothing: one call that hides its usage drops them, so a run is never costed low
+by accident. Baseline figures are per-run means, so a `--repeats 2` recording reports
+the cost of one run, not of the pair.
 
 ## Dataset
 
@@ -162,7 +164,8 @@ curl http://localhost:8000/api/v1/evaluation/benchmarks -H "Authorization: Beare
 Each run persists: name, full model/config snapshot, config fingerprint, dataset
 hash, metrics, per-question details, and latency.
 
-A live run needs the full stack, an LLM API key, and the benchmark's eight `seed-*`
+A live run needs the full stack, a configured LLM provider (`LLM_BASE_URL`,
+`LLM_API_KEY`, and `LLM_MODEL`), and the benchmark's eight `seed-*`
 documents indexed in Qdrant. `python -m app.seed` now indexes those sample documents
 when Qdrant and the embedding service are reachable, and Compose waits for both model
 services to be healthy before starting the backend, so the normal `docker compose up
@@ -170,13 +173,16 @@ services to be healthy before starting the backend, so the normal `docker compos
 skipped). See
 [Limitations § Seeding and demo data](../limitations.md#seeding-and-demo-data).
 
-> **Baseline staleness:** `backend/tests/evaluation/baseline.json` was recorded before
-> the latest evaluation fixes — unit-bearing fact-boundary matching, context alignment
-> (claims/citations scored against the sources the model actually saw), and corrected
-> optional-judge handling. It was deliberately kept as the recorded artifact and was
-> **not** re-recorded, so a live run against it can differ or fail a tolerance for
-> reasons unrelated to a regression. Regenerate the baseline on the pinned stack
-> (`python scripts/eval_gate.py --update-baseline` after a `--repeats` run) before
+> **Baseline staleness:** `backend/tests/evaluation/baseline.json` was recorded on an
+> **earlier provider/model stack**, before the latest evaluation fixes — unit-bearing
+> fact-boundary matching, context alignment (claims/citations scored against the
+> sources the model actually saw), and corrected optional-judge handling — and before
+> the provider-neutral config fields (`generation_model`, `generation_base_url`,
+> judge defaults). It was deliberately kept as the recorded artifact and was **not**
+> re-recorded, so a live run against it can differ or fail a tolerance for reasons
+> unrelated to a regression, and a run on a different endpoint/model is expected to be
+> refused as a config/fingerprint mismatch. Regenerate the baseline on your configured
+> stack (`python scripts/eval_gate.py --update-baseline` after a `--repeats` run) before
 > treating live comparisons as a quality gate. The deterministic CI replay still
 > verifies the gate wiring against the committed payload.
 
@@ -185,7 +191,7 @@ skipped). See
 ```bash
 cd backend
 python scripts/eval_gate.py                  # compare only
-python scripts/eval_gate.py --update-baseline  # accept current run (pinned stack)
+python scripts/eval_gate.py --update-baseline  # accept current run (your configured stack)
 python scripts/eval_gate.py --repeats 3      # run three times, gate the average
 python scripts/eval_gate.py --metrics-file run.json  # gate a recorded payload
 python scripts/eval_gate.py --metrics-file a.json --metrics-file b.json  # average records
@@ -205,8 +211,8 @@ metrics. A live gate is a manual run from `backend/` against a running, seeded s
 
 ### Repeat and average
 
-Answer and tool metrics move by up to ~0.05 between identical runs on the pinned
-stack — wider than their tolerances, so a single run can fail the gate on noise
+Answer and tool metrics move by up to ~0.05 between identical runs on a fixed
+provider/model stack — wider than their tolerances, so a single run can fail the gate on noise
 or hide a regression inside the same swing. `--repeats N` executes the benchmark
 N times and gates the mean of the numeric metrics; passing `--metrics-file`
 more than once averages recorded runs the same way. Runs whose population
@@ -233,11 +239,12 @@ The gate fails when:
   expects, or the baseline was recorded under another one.
 
 The baseline is only written with `--update-baseline`. It lives in
-`backend/tests/evaluation/baseline.json` and must be regenerated on the pinned
-reference stack after a dataset or model change.
+`backend/tests/evaluation/baseline.json` and must be regenerated on your configured
+reference stack after a dataset, endpoint, or model change.
 
 The committed baseline is a `--repeats 2` recording. It is a pair rather than a
-triple because a third repeat would not fit in the free tier's daily token cap
-next to the two already recorded — see the cost note above. Averaging two runs
-still halves the run-to-run spread the gate has to tolerate; a single run would
-have put the baseline itself inside its own noise band.
+triple as a historical cost/noise trade-off — the repeat count is not tied to any
+provider quota. Averaging two runs still halves the run-to-run spread the gate has to
+tolerate; a single run would have put the baseline itself inside its own noise band.
+On your own stack, choose `--repeats` from measured variance and your token budget
+(see the token-spend note above).
