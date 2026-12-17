@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.2 — 2026-12-17
+
+Live evaluation baseline re-record and documentation reconciliation.
+
+- **Baseline**: `backend/tests/evaluation/baseline.json` was re-recorded from two
+  live runs on the configured OpenAI-compatible stack (hybrid retrieval, reranker on,
+  enhancement off, top-k 8) on the clean 8-document seeded corpus. The new recording
+  carries the current metric definitions (unit-bearing fact boundaries, context-aligned
+  citation/answer scoring), provider-neutral generation config and endpoint fields, and
+  `repeats: 2`. Recorded metrics changed with the stack and fixes;
+  `answer_correctness` is 0.9694, `claim_faithfulness` 0.8755, `tool_correctness`
+  0.9825, and `recall_at_8` remains 1.0.
+- **Docs**: baseline-provenance notes across README, docs, and diagrams now describe
+  the committed recording instead of an earlier, pre-fix stack. CI still only runs the
+  deterministic tests and the recorded-baseline replay; a live run on another
+  endpoint, model, dataset, or retrieval configuration stays refused until the
+  baseline is re-recorded there.
+
 ## 1.1.1 — 2026-12-16
 
 Provider-neutral and quota-independent LLM refactor. The platform remains a
@@ -30,10 +48,9 @@ reference architecture, not a production-hardened product; see `docs/limitations
   5 live tests remain opt-in). CI no longer receives a
   vendor LLM secret; hermetic tests inject dummy `LLM_*` values and use faked providers.
 - **Docs/specs**: README, docs, specs, and `.github` docs are vendor-neutral and
-  quota-independent. `baseline.json` remains a historical artifact recorded on an earlier
-  provider/model stack and predates the metric fixes and provider-neutral config fields;
-  it was not re-recorded and must be re-recorded on the configured stack before gating
-  live runs.
+  quota-independent. The baseline recorded on an earlier provider/model stack predated
+  the metric fixes and provider-neutral config fields; it was re-recorded on the
+  configured stack in 1.1.2.
 
 ## 1.1.0 — 2026-12-16
 
@@ -47,9 +64,8 @@ see `docs/limitations.md`.
 - **Evaluation**: unit-bearing numeric facts are digit-bounded (`"5 days"` no longer
   matches `"25 days"`); answer/citation scoring uses the exact selected context
   sources the model saw; the opt-in LLM judge no longer crashes and records
-  failures safely; baseline consistency is guarded by a test. The committed
-  baseline predates these metric fixes and must be re-recorded before gating live
-  runs.
+  failures safely; baseline consistency is guarded by a test. The baseline was
+  re-recorded after these fixes in 1.1.2.
 - **Security**: SQL validation moved from a keyword regex to a tokenizer plus
   business-table allowlist, LIMIT clamp, and side-effect denylist; raw SQL REST is
   Administrator-only. Refresh tokens rotate on use and are revoked on logout.

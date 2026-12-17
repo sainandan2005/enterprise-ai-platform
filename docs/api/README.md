@@ -133,10 +133,12 @@ rejected). The prompt asks for `LIMIT 25`; the code does not enforce it.
 A run executes the 57-question dataset against the live configured stack (a configured
 LLM provider is required: `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and persists the
 run to PostgreSQL, including the generation model and endpoint in its config snapshot.
-The committed baseline was recorded on an earlier provider/model stack and predates the
-latest metric/context-alignment fixes and provider-neutral config fields; it was not
-re-recorded. See [Evaluation](../evaluation/README.md). This is separate from the CI
-baseline replay, which uses `backend/scripts/eval_gate.py`.
+The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the
+configured stack after the metric/context-alignment and provider-neutral config
+changes; a run on a different endpoint, model, dataset, or retrieval configuration is
+expected to fail the config check until the baseline is re-recorded there. See
+[Evaluation](../evaluation/README.md). This is separate from the CI baseline replay,
+which uses `backend/scripts/eval_gate.py`.
 
 ---
 

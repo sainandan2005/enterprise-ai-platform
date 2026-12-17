@@ -110,8 +110,8 @@ rather than an estimate.
 
 `token_cost` is **not the token spend of a run**. A run also classifies every question
 in its trajectory phase, so its real total is well above the ~39 k that answers
-alone cost: the recorded baseline spends **56 168 tokens over 114 calls per run**
-(985 per question), roughly 30 % of it in the trajectory phase. Budget repeats from
+alone cost: the recorded baseline spends **57 896 tokens over 114 calls per run**
+(1 016 per question), roughly a quarter of it in the trajectory phase. Budget repeats from
 `token_cost_run_total` (`llm_calls` calls, `token_cost_run_total_per_question` per
 question), which sums every completion the process made during the run, including the
 planner's own client. These are provider-independent token counts: convert them to
@@ -173,18 +173,15 @@ services to be healthy before starting the backend, so the normal `docker compos
 skipped). See
 [Limitations § Seeding and demo data](../limitations.md#seeding-and-demo-data).
 
-> **Baseline staleness:** `backend/tests/evaluation/baseline.json` was recorded on an
-> **earlier provider/model stack**, before the latest evaluation fixes — unit-bearing
-> fact-boundary matching, context alignment (claims/citations scored against the
-> sources the model actually saw), and corrected optional-judge handling — and before
-> the provider-neutral config fields (`generation_model`, `generation_base_url`,
-> judge defaults). It was deliberately kept as the recorded artifact and was **not**
-> re-recorded, so a live run against it can differ or fail a tolerance for reasons
-> unrelated to a regression, and a run on a different endpoint/model is expected to be
-> refused as a config/fingerprint mismatch. Regenerate the baseline on your configured
-> stack (`python scripts/eval_gate.py --update-baseline` after a `--repeats` run) before
-> treating live comparisons as a quality gate. The deterministic CI replay still
-> verifies the gate wiring against the committed payload.
+> **Baseline provenance:** `backend/tests/evaluation/baseline.json` was re-recorded on
+> 2026-12-17 with `--repeats 2` on the configured stack, after the unit-bearing
+> fact-boundary, context-alignment, optional-judge, and provider-neutral config
+> changes. Its config snapshot records the generation model, endpoint, dataset hash,
+> and config fingerprint, so a run on a different endpoint, model, dataset, or
+> retrieval configuration is expected to be refused as an incompatibility. Re-record
+> it on your configured stack (`python scripts/eval_gate.py --update-baseline` after a
+> `--repeats` run) after any such change. The deterministic CI replay still verifies
+> the gate wiring against the committed payload.
 
 ## Gate
 
@@ -242,9 +239,8 @@ The baseline is only written with `--update-baseline`. It lives in
 `backend/tests/evaluation/baseline.json` and must be regenerated on your configured
 reference stack after a dataset, endpoint, or model change.
 
-The committed baseline is a `--repeats 2` recording. It is a pair rather than a
-triple as a historical cost/noise trade-off — the repeat count is not tied to any
-provider quota. Averaging two runs still halves the run-to-run spread the gate has to
-tolerate; a single run would have put the baseline itself inside its own noise band.
-On your own stack, choose `--repeats` from measured variance and your token budget
-(see the token-spend note above).
+The committed baseline is a `--repeats 2` recording made on 2026-12-17. Averaging two
+runs halves the variance of a single run, which otherwise puts the baseline inside its
+own noise band; the repeat count is not tied to any provider quota. On your own stack,
+choose `--repeats` from measured variance and your token budget (see the token-spend
+note above).

@@ -195,11 +195,10 @@ def test_dataset_hash_is_line_ending_independent():
 def test_committed_baseline_is_internally_consistent():
     """The reference numbers must still belong to the checked-in dataset/config.
 
-    This baseline predates the evaluation-integrity fixes on this branch and is
-    deliberately not re-recorded here (that needs a fresh run on the configured
-    stack). The guard proves the dataset hash and config
-    fingerprint are self-consistent, so a stale or hand-edited baseline cannot
-    silently survive a dataset or config change.
+    The committed baseline was re-recorded on the configured stack after the
+    evaluation-integrity and provider-neutral config changes. The guard proves the
+    dataset hash and config fingerprint are self-consistent, so a stale or
+    hand-edited baseline cannot silently survive a dataset or config change.
     """
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     config = dict(baseline["config"])

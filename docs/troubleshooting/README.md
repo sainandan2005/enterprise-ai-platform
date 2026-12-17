@@ -164,11 +164,11 @@ documents remain un-reindexable through the endpoint.
 `/api/v1/evaluation/*` requires Administrator or Engineering. A live run needs the
 configured LLM provider (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and the benchmark's
 8 `seed-*` documents indexed — the seeder now indexes them on a healthy stack (re-run it
-if indexing was skipped). Note that the committed baseline was recorded on an earlier
-provider/model stack and predates the latest metric/context-alignment fixes and the
-provider-neutral config fields; it was not re-recorded, so a live run (especially on a
-different endpoint/model) can differ or fail a config check for that reason; re-record
-before gating on live numbers. The deterministic CI replay
+if indexing was skipped). The committed baseline was re-recorded on 2026-12-17 with
+`--repeats 2` on the configured stack after the metric/context-alignment and
+provider-neutral config changes; a live run on a different endpoint, model, dataset, or
+retrieval configuration is expected to fail the config check until the baseline is
+re-recorded there. The deterministic CI replay
 (`python scripts/eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`)
 is unaffected. See [Evaluation](../evaluation/README.md).
 

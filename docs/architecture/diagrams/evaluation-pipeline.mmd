@@ -12,4 +12,4 @@ flowchart LR;
     Report --> Gate["backend/scripts/eval_gate.py<br/>compare to baseline.json"]
     Gate -->|"CI: recorded replay"| CI["--metrics-file tests/evaluation/baseline.json --check-only<br/>(no LLM, no infra)"]
     Gate -->|"manual live run"| Live["live benchmark against running stack<br/>seeder indexes the 8 seed-* docs"]
-    Note["The committed baseline was recorded on an earlier provider/model stack and predates the latest<br/>metric/context-alignment fixes and provider-neutral config fields; it was not re-recorded.<br/>Re-record on your configured stack before gating live runs. CI only replays the recorded payload."]
+    Note["The committed baseline was re-recorded on 2026-12-17 with --repeats 2 on the configured stack,<br/>after the metric/context-alignment and provider-neutral config changes. A run on another<br/>endpoint, model, dataset, or retrieval config is refused until the baseline is re-recorded there.<br/>CI only replays the recorded payload."]

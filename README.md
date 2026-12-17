@@ -88,7 +88,7 @@ fit together, not to be dropped into production unchanged.
 | Area | Current state (at this commit) |
 |------|--------------------------------|
 | **Framing** | Reference architecture / portfolio project. Not production-hardened; see [limitations](./docs/limitations.md). |
-| **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was recorded with `--repeats 2` on an **earlier provider/model stack**, before the latest metric/alignment and provider-neutral config changes; it was not re-recorded (see [Evaluation](#evaluation)). |
+| **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the configured stack, after the metric/alignment and provider-neutral config changes (see [Evaluation](#evaluation)). |
 | **Tests** | 363 non-live tests: **307 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
 | **CI** | Backend CI runs the 363 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
@@ -564,13 +564,13 @@ metrics, per-question details, and latency to PostgreSQL (`evaluation_runs`).
 
 The gate compares a run against `backend/tests/evaluation/baseline.json` and fails on
 missing metrics, tolerance breaches, empty populations, or a dataset/config hash
-mismatch. The committed baseline is a `--repeats 2` recording on an **earlier
-provider/model stack** (hybrid retrieval, reranker on, enhancement off, top-k 8).
-**The baseline predates the latest metric and context-alignment fixes** (unit-bearing
-fact matching, scoring against the sources the model actually saw, judge handling)
-**and the provider-neutral config fields**, and was deliberately not re-recorded;
-regenerate it on your configured stack before using live comparisons as a quality
-gate. Formula details and gate policy:
+mismatch. The committed baseline is a `--repeats 2` recording made on 2026-12-17 on
+the configured stack (hybrid retrieval, reranker on, enhancement off, top-k 8), after
+the evaluation-integrity and provider-neutral config changes. It records the exact
+generation model and endpoint alongside the dataset hash and config fingerprint, so a
+run on a different endpoint, model, dataset, or retrieval configuration is refused as
+an incompatibility; re-record on your configured stack before using live comparisons
+as a quality gate. Formula details and gate policy:
 [`docs/evaluation/README.md`](./docs/evaluation/README.md).
 
 **CI vs. live.** The Eval Quality Gate workflow runs deterministic metric/planner unit
@@ -587,7 +587,7 @@ python scripts/eval_gate.py --metrics-file run.json   # replay a recorded payloa
 
 A live rerun needs the benchmark's 8 `seed-*` documents indexed. The seeder now indexes
 them when Qdrant and the embedding service are reachable, so a healthy stack has the
-expected corpus; the committed baseline still predates the metric fixes noted above.
+expected corpus; the committed baseline was recorded on that clean 8-document corpus.
 The deterministic replay in CI works regardless.
 
 ## Testing

@@ -318,10 +318,12 @@ The gate (`backend/scripts/eval_gate.py`) compares metrics against
 `backend/tests/evaluation/baseline.json` with per-metric tolerances and a config-hash
 match. CI runs deterministic unit tests and a **recorded-baseline replay**
 (`--metrics-file tests/evaluation/baseline.json --check-only`), not a live benchmark.
-The committed baseline was recorded on an earlier provider/model stack and predates
-both the latest metric/context-alignment fixes and the provider-neutral config fields;
-it was not re-recorded. See [`docs/evaluation/README.md`](../evaluation/README.md) for
-gate policy and the baseline-staleness note.
+The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the
+configured stack after the metric/context-alignment and provider-neutral config
+changes; a run on a different endpoint, model, dataset, or retrieval configuration is
+expected to fail the config check until the baseline is re-recorded there. See
+[`docs/evaluation/README.md`](../evaluation/README.md) for gate policy and baseline
+provenance.
 
 ## Observability in the architecture
 

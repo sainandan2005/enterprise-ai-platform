@@ -185,18 +185,18 @@ listing. The verify router is genuinely empty outside `development`/`staging`/`t
 guard now uses `Path.resolve` + `Path.is_relative_to`. See
 [Security](../security/README.md).
 
-## The evaluation baseline predates the latest metric fixes
+## The evaluation baseline was re-recorded on the configured stack
 
-The committed `baseline.json` was recorded on an **earlier provider/model stack**.
-After it was recorded, evaluation changed: unit-bearing facts now use digit boundaries
-(`5 days` no longer matches `25 days`), claims/citations are scored against the exact
-selected/renumbered sources the model saw rather than raw retrieval, optional-judge
-tuple handling was fixed, and the config snapshot gained provider-neutral
-`generation_base_url`/`generation_model` fields (the baseline predates those fields).
-The baseline was intentionally not re-recorded (its dataset hash and config
-fingerprint remain internally consistent), so a live run may differ from it for reasons
-unrelated to a regression. Re-record it on your configured stack before gating live
-numbers; CI only replays the recorded payload. See
+The committed `baseline.json` was re-recorded on 2026-12-17 with `--repeats 2` on the
+configured stack, after the evaluation-integrity and provider-neutral config changes:
+unit-bearing facts now use digit boundaries (`5 days` no longer matches `25 days`),
+claims/citations are scored against the exact selected/renumbered sources the model
+saw rather than raw retrieval, optional-judge tuple handling was fixed, and the
+config snapshot records `generation_base_url`/`generation_model` and judge defaults.
+The baseline's dataset hash, config fingerprint, and recorded metrics all belong to
+that stack. A live run on another endpoint, model, dataset, or retrieval
+configuration is expected to be refused as an incompatibility until the baseline is
+re-recorded there; CI only replays the recorded payload. See
 [Evaluation](../evaluation/README.md).
 
 ## Compose and observability wiring were hardened

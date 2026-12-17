@@ -136,10 +136,9 @@ runs are stored in PostgreSQL with config and dataset fingerprints. See
 CI runs the deterministic metric/planner tests and replays the **recorded** baseline
 (`eval_gate.py --metrics-file tests/evaluation/baseline.json --check-only`). It does
 not run the live LLM benchmark or gate on live metrics; that is a manual step against
-a running stack and seeded corpus. The committed baseline was recorded on an earlier
-provider/model stack and predates the latest metric fixes and provider-neutral config
-fields; it was not re-recorded, so re-record it on your configured stack before gating
-a live run on it.
+a running stack and seeded corpus. The committed baseline was re-recorded on 2026-12-17
+with `--repeats 2` on the configured stack after the metric and provider-neutral config
+changes; re-record it on your own endpoint/model/dataset before gating a live run there.
 
 ### Does a fresh `docker compose up` give me a searchable corpus?
 

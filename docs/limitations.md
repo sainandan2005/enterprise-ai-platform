@@ -312,21 +312,17 @@ any shared deployment.
   There is no scheduled or pre-merge live benchmark.
 - **Live runs are noisy and cost tokens.** Answer/tool metrics move by up to roughly
   0.05 between identical runs; the gate recommends `--repeats N` and the committed
-  baseline is a two-run average. A full run is ~56k tokens over ~114 calls on the
+  baseline is a two-run average. A full run is ~58k tokens over ~114 calls on the
   pinned reference stack. Token counts are provider-independent: compare them with your
   own provider's rates and limits and choose a repeat count within your budget.
-- **The committed baseline predates the latest metric fixes and the provider-neutral
-  config fields.** After the baseline was recorded on an earlier provider/model stack,
-  the evaluation gained unit-bearing fact-boundary matching, alignment of
-  claims/citations to the exact selected and renumbered sources the model saw, and
-  corrected optional-judge handling; the config snapshot also gained
-  `generation_model`/`generation_base_url` and optional-judge defaults. `baseline.json`
-  was kept as the recorded artifact and was not re-recorded, so a live run against it
-  may differ (or fail a tolerance) for reasons unrelated to a code regression, and a run
-  on a different endpoint/model is expected to be refused as a config/fingerprint
-  mismatch. Re-record it on your configured stack before using live comparisons as a
-  quality gate. The deterministic CI replay still verifies the gate wiring against the
-  committed payload.
+- **The committed baseline is specific to its recording stack.** It was re-recorded on
+  2026-12-17 with `--repeats 2` after the unit-bearing fact-boundary, context-alignment,
+  optional-judge, and provider-neutral config changes. Its config snapshot records the
+  generation model, endpoint, dataset hash, and config fingerprint, so a run on a
+  different endpoint, model, dataset, or retrieval configuration is expected to be
+  refused as a mismatch. Re-record it on your configured stack before using live
+  comparisons as a quality gate. The deterministic CI replay still verifies the gate
+  wiring against the committed payload.
 - **Most answer metrics are deterministic lexical checks, not semantic judgments.**
   `answer_correctness` is required-fact coverage; `claim_faithfulness`, `groundedness`,
   and citation metrics are string/overlap checks now scored against the exact sources
@@ -475,7 +471,7 @@ tests.
 | Retrieval | Vector + hybrid (BM25 + RRF), optional rerank, optional enhancement, metadata filters, traces | Meaningful parent–child expansion, standalone lexical strategy, embedding-model migration tooling |
 | Agent | LangGraph classify → plan → tools → aggregate; streaming path; fixed category plans; calculator | Conversation memory, dynamic planning, clarifying questions, web search, multi-agent coordination |
 | Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language Cypher guarded by regex; seeded business tables and MERGE-only org graph | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results |
-| Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge with optional model override | Refresh/re-record the baseline after the metric fixes and provider-neutral config changes; larger independent dataset, scheduled live runs, judge calibration |
+| Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge with optional model override, baseline re-recorded on the configured stack | Larger independent dataset, scheduled live runs, judge calibration, baseline sweeps across model stacks |
 | Observability | JSON logs + LogTap admin buffer, Prometheus endpoint scraping backend + Qdrant, provisioned Grafana datasource/dashboard, OTLP collector with manual spans and admin log/status views | Trace backend/UI, auto-instrumentation packages, model-service metrics, alerting, retention |
 | UI | Next.js pages: login, chat with streaming/citations/history, 401 refresh/replay, Stop/cancel, mobile sources overlay; documents; evaluation; admin users/collections/logs with fixed CRUD and visible errors | Frontend test suite, accessibility audit, error/empty-state hardening beyond the fixed flows |
 | Security | JWT + rotating refresh tokens, revocation of both tokens on logout, RBAC, Qdrant ACL mirrored by document metadata endpoints (fail-closed empty roles), tokenizer/allowlist SQL guard, `is_relative_to` filesystem sandbox, verify router unmounted outside non-prod envs | MCP auth, tenant isolation, password-reset token revocation, rate limiting/lockout, policy-enforced document labels, prompt-injection defences |
@@ -501,7 +497,7 @@ corresponding item here **and** the places that repeat the claim:
   Security model and Testing; `docs/api/README.md`; `docs/security/README.md`;
   `docs/deployment/README.md`; `docs/development/implementation-notes.md`; and the
   SQL, lifecycle, auth and deployment diagrams.
-- Baseline staleness: README Evaluation, `docs/evaluation/README.md`, and the
+- Baseline provenance: README Evaluation, `docs/evaluation/README.md`, and the
   evaluation diagram.
 - Provider/model configuration: README Environment variables and Testing,
   `docs/deployment/README.md`, `docs/development/implementation-notes.md`,

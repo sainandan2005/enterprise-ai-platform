@@ -56,8 +56,8 @@ and shows its work through citations and an evaluation harness. It is composed o
   Prometheus metrics
 - **Evaluation**: a 57-question benchmark (49 answerable, 8 unanswerable) over 8 seeded
   documents, with a deterministic baseline-replay gate in CI and a manual live gate. The
-  committed baseline predates the latest metric/context-alignment fixes and the
-  provider-neutral config fields and was not re-recorded; see
+  committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the configured
+  stack after the metric/context-alignment and provider-neutral config changes; see
   [Evaluation](./evaluation/README.md)
 
 ## What's in the box
