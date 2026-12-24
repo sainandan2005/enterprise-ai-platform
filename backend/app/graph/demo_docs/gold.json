@@ -1,0 +1,80 @@
+{
+  "documents": [
+    {
+      "document_id": "graph-demo-org-directory",
+      "filename": "org_directory.md",
+      "title": "Data Engineering Org Directory",
+      "department": "Data Engineering",
+      "allowed_roles": ["Administrator", "Engineering"],
+      "entities": [
+        {"type": "Employee", "name": "Maya Rao"},
+        {"type": "Employee", "name": "Arjun Patel"},
+        {"type": "Employee", "name": "Sofia Martinez"},
+        {"type": "Employee", "name": "Liam Chen"},
+        {"type": "Employee", "name": "Priya Shah"},
+        {"type": "Department", "name": "Data Engineering"},
+        {"type": "Project", "name": "Data Platform"},
+        {"type": "Project", "name": "Customer Insights"}
+      ],
+      "relationships": [
+        {"type": "BELONGS_TO", "source": "Maya Rao", "target": "Data Engineering"},
+        {"type": "MANAGES", "source": "Maya Rao", "target": "Data Engineering"},
+        {"type": "MANAGES", "source": "Maya Rao", "target": "Data Platform"},
+        {"type": "BELONGS_TO", "source": "Arjun Patel", "target": "Data Engineering"},
+        {"type": "REPORTS_TO", "source": "Arjun Patel", "target": "Maya Rao"},
+        {"type": "WORKS_ON", "source": "Arjun Patel", "target": "Data Platform"},
+        {"type": "BELONGS_TO", "source": "Sofia Martinez", "target": "Data Engineering"},
+        {"type": "REPORTS_TO", "source": "Sofia Martinez", "target": "Maya Rao"},
+        {"type": "WORKS_ON", "source": "Sofia Martinez", "target": "Customer Insights"},
+        {"type": "BELONGS_TO", "source": "Liam Chen", "target": "Data Engineering"},
+        {"type": "REPORTS_TO", "source": "Liam Chen", "target": "Maya Rao"},
+        {"type": "WORKS_ON", "source": "Liam Chen", "target": "Customer Insights"},
+        {"type": "BELONGS_TO", "source": "Priya Shah", "target": "Data Engineering"},
+        {"type": "MANAGES", "source": "Priya Shah", "target": "Customer Insights"}
+      ]
+    },
+    {
+      "document_id": "graph-demo-project-portfolio",
+      "filename": "project_portfolio.md",
+      "title": "Data Engineering Project Portfolio",
+      "department": "Data Engineering",
+      "allowed_roles": ["Administrator", "Engineering"],
+      "entities": [
+        {"type": "Employee", "name": "Maya Rao"},
+        {"type": "Employee", "name": "Arjun Patel"},
+        {"type": "Employee", "name": "Sofia Martinez"},
+        {"type": "Employee", "name": "Liam Chen"},
+        {"type": "Employee", "name": "Priya Shah"},
+        {"type": "Project", "name": "Data Platform"},
+        {"type": "Project", "name": "Customer Insights"},
+        {"type": "Technology", "name": "Apache Airflow"},
+        {"type": "Technology", "name": "dbt"},
+        {"type": "Technology", "name": "PostgreSQL"},
+        {"type": "Technology", "name": "Qdrant"}
+      ],
+      "relationships": [
+        {"type": "MANAGES", "source": "Maya Rao", "target": "Data Platform"},
+        {"type": "WORKS_ON", "source": "Arjun Patel", "target": "Data Platform"},
+        {"type": "WORKS_ON", "source": "Sofia Martinez", "target": "Data Platform"},
+        {"type": "USES", "source": "Data Platform", "target": "Apache Airflow"},
+        {"type": "USES", "source": "Data Platform", "target": "dbt"},
+        {"type": "USES", "source": "Data Platform", "target": "PostgreSQL"},
+        {"type": "DEPENDS_ON", "source": "Data Platform", "target": "PostgreSQL"},
+        {"type": "MANAGES", "source": "Priya Shah", "target": "Customer Insights"},
+        {"type": "WORKS_ON", "source": "Sofia Martinez", "target": "Customer Insights"},
+        {"type": "WORKS_ON", "source": "Liam Chen", "target": "Customer Insights"},
+        {"type": "USES", "source": "Customer Insights", "target": "dbt"},
+        {"type": "USES", "source": "Customer Insights", "target": "Qdrant"},
+        {"type": "DEPENDS_ON", "source": "Customer Insights", "target": "dbt"}
+      ]
+    }
+  ],
+  "questions": [
+    {"id": "graph-qa-reports-to-maya", "question": "Who reports to Maya Rao?", "expected": ["Arjun Patel", "Sofia Martinez", "Liam Chen"]},
+    {"id": "graph-qa-sofia-projects", "question": "Which projects does Sofia Martinez work on?", "expected": ["Data Platform", "Customer Insights"]},
+    {"id": "graph-qa-data-platform-tech", "question": "Which technologies does the Data Platform project use?", "expected": ["Apache Airflow", "dbt", "PostgreSQL"]},
+    {"id": "graph-qa-priya-department", "question": "Which department does Priya Shah belong to?", "expected": ["Data Engineering"]},
+    {"id": "graph-qa-customer-insights-manager", "question": "Who manages the Customer Insights project?", "expected": ["Priya Shah"]},
+    {"id": "graph-qa-data-platform-dependency", "question": "Which technologies does the Data Platform project depend on?", "expected": ["PostgreSQL"]}
+  ]
+}

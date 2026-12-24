@@ -7,4 +7,4 @@ flowchart LR;
     Neo4j --> Records[relationship records]
     Records --> Format[format_graph_result<br/>prints at most 25 records]
     Format --> Prompt[Supplementary tool result<br/>for the answer prompt]
-    Note[Prompt asks for LIMIT 25; code does not enforce it.<br/>Not a substitute for a read-only Neo4j role.]
+    Note[Prompt asks for LIMIT 25 and provenance columns; code does not enforce LIMIT.<br/>With GRAPH_EXTRACTION_ENABLED=true, uploads/reindexes write document-derived edges<br/>with source_document_id/source_chunk_id/evidence; seed edges have no provenance.<br/>Not a substitute for a read-only Neo4j role.]

@@ -68,6 +68,27 @@ class GraphClient:
             result = await session.run(cypher, **params)
             return [record.data() async for record in result]
 
+    async def run_transaction(self, statements: list[tuple[str, dict]]) -> None:
+        """Execute read/write statements atomically in one Neo4j transaction.
+
+        Used by GraphIngestionService.replace: the old derived edges are
+        deleted and the new entities/edges are merged in the same transaction,
+        so a failed write rolls back to the previous graph generation.
+        """
+        async with self._driver.session() as session:
+            tx = await session.begin_transaction()
+            try:
+                for cypher, params in statements:
+                    result = await tx.run(cypher, **params)
+                    await result.consume()
+                await tx.commit()
+            except Exception:
+                try:
+                    await tx.rollback()
+                except Exception:
+                    pass
+                raise
+
     async def seed(self) -> None:
         """Merge the demo org graph idempotently, preserving existing data.
 

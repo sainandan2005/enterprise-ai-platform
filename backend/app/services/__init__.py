@@ -5,6 +5,8 @@ from app.config import get_settings
 from app.embeddings import EmbeddingProviderFactory
 from app.evaluation.service import EvaluationService
 from app.graph import GraphClient
+from app.graph.extraction import GraphExtractor
+from app.graph.ingestion import GraphIngestionService
 from app.rag.context_engineering import ContextEngineer
 from app.rag.query_enhancement import QueryEnhancerFactory
 from app.rag.ingestion import IngestionService
@@ -49,9 +51,17 @@ class Container:
             reranker=self.reranker if self._settings.reranker_enabled else None,
             vector_store=self.vector_store,
         )
-        self.ingestion = IngestionService(self.embeddings, self.vector_store)
         self.sql_tool = SqlTool(self.llm)
         self.graph_client = GraphClient()
+        self.graph_extractor = GraphExtractor(self.llm)
+        self.graph_ingestion = GraphIngestionService(
+            self.graph_client, self.graph_extractor,
+            enabled=self._settings.graph_extraction_enabled,
+        )
+        self.ingestion = IngestionService(
+            self.embeddings, self.vector_store,
+            graph_ingestion=self.graph_ingestion,
+        )
         self.graph_tool = GraphRAGTool(self.graph_client, self.llm)
         self.filesystem_tool = FilesystemToolFactory.create()
         self.agent = OrchestrationAgent(

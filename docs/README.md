@@ -71,7 +71,7 @@ frontend waits for the backend's `/api/v1/ready`):
 |-----------|---------------|------|--------------|
 | `postgres` | `postgres:16-alpine` | System of record: users, documents, business data, conversations, evaluation runs | 5433 → 5432 |
 | `qdrant` | `qdrant/qdrant` | Chunk text, metadata payloads, and vectors (`enterprise-documents`) | 6333, 6334 |
-| `neo4j` | `neo4j:5-community` | Seeded org graph (employees, departments, projects, technologies) | 7474, 7687 |
+| `neo4j` | `neo4j:5-community` | Demo-seeded org graph plus opt-in document-derived provenance edges (employees, departments, projects, technologies) | 7474, 7687 |
 | `embedding-service` | `services/embedding-service` | BGE-small-en-v1.5 embeddings behind FastAPI (`/embed`, `/health`) | 8001 |
 | `reranker-service` | `services/reranker-service` | BGE-reranker-base cross-encoder behind FastAPI (`/rerank`, `/health`) | 8002 |
 | `backend` | `backend/` | FastAPI API + LangGraph agent + retrieval + evaluation; runs the seeder first | 8000 |

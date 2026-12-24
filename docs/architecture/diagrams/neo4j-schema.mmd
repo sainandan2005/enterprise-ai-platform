@@ -11,4 +11,4 @@ graph TD;
     Emp -->|WORKS_ON| Proj
     Proj -->|USES| Tech
     Proj -->|DEPENDS_ON| Tech
-    Note["Seed MERGEs these demo nodes/edges by natural key when Neo4j is reachable;<br/>it never deletes existing graph data (no DETACH DELETE).<br/>GraphRAG uses LLM-generated, regex-guarded Cypher only."]
+    Note["Seed MERGEs these demo nodes/edges by natural key when Neo4j is reachable;<br/>it never deletes existing graph data (no DETACH DELETE).<br/>With GRAPH_EXTRACTION_ENABLED=true, uploads/reindexes add document-derived entities/edges<br/>with source_document_id, source_chunk_id, evidence and extraction metadata.<br/>GraphRAG uses LLM-generated, regex-guarded Cypher only."]

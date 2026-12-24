@@ -41,9 +41,11 @@ Qdrant's built-in sparse vectors.
 
 ### Why Neo4j?
 
-Relationship reasoning (reporting lines, project ownership, technology dependencies) is
-the platform's GraphRAG pillar. Graph traversal answers structural questions that
-document similarity handles poorly.
+Relationship reasoning (reporting lines, project ownership, technology dependencies)
+is the platform's GraphRAG pillar. Graph traversal answers structural questions that
+document similarity handles poorly. The default graph is a fixed demo seed; opt-in
+document extraction (`GRAPH_EXTRACTION_ENABLED=true`) adds provenance-bearing entities
+and edges from uploaded chunks. See [GraphRAG](../graphrag.md).
 
 ### Why Hybrid Search?
 
@@ -65,7 +67,10 @@ retries happen inside tool execution, not as a graph cycle. Streaming bypasses t
 
 Questions like "who manages the RAG Platform?" are structural — they need edge
 traversal, not similarity. GraphRAG uses LLM-generated Cypher gated by a regex
-read-only guard against a seeded Neo4j graph. The guard is best-effort; see
+read-only guard against Neo4j. The graph has two sources: a hardcoded demo seed and,
+when `GRAPH_EXTRACTION_ENABLED=true`, document-derived entities/edges with
+document/chunk/evidence provenance written during upload/reindex. The guard is
+best-effort; see [GraphRAG](../graphrag.md) and
 [Limitations](../limitations.md#security-boundaries).
 
 ### Why MCP?

@@ -13,6 +13,18 @@ FORBIDDEN = re.compile(r"\b(create|merge|delete|set|remove|drop)\b", re.IGNORECA
 GRAPH_SCHEMA = """
 Nodes: Employee(name, email), Department(name), Project(name), Technology(name)
 Relationships: REPORTS_TO, MANAGES, BELONGS_TO, WORKS_ON, USES, DEPENDS_ON
+
+Relationship provenance (properties, when present):
+  source_document_id, source_chunk_id, evidence, source_document_title,
+  source_document_version, extraction_version, extracted_at
+Document-derived relationships carry these properties; relationships from the
+built-in demo seed do not. Include the provenance columns in every RETURN when
+the matched relationship has them, for example:
+  RETURN a.name AS source, b.name AS target,
+         r.source_document_id AS source_document_id,
+         r.source_chunk_id AS source_chunk_id,
+         r.evidence AS evidence
+  LIMIT 25
 """.strip()
 
 CYPHER_SYSTEM_PROMPT = f"""You translate relationship questions into read-only Neo4j Cypher.
@@ -25,6 +37,9 @@ Rules:
 - Always LIMIT 25.
 - NEVER put expressions like toLower() inside node-property maps (e.g. {{name: toLower("x")}} is invalid).
   Match case-insensitively in a WHERE clause instead: WHERE toLower(n.name) CONTAINS toLower('Bob')
+- When you return a relationship, include its provenance fields when present
+  (source_document_id, source_chunk_id, evidence) as extra RETURN columns.
+- Do not use CREATE, MERGE, SET, DELETE, REMOVE, or DROP.
 """
 
 

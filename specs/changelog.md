@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.2.0 — 2026-12-24
+
+Document-driven GraphRAG extraction (opt-in; branch `feat/document-graph-rag`).
+
+- **Extraction**: with `GRAPH_EXTRACTION_ENABLED=true`, upload and reindex run one
+  LLM call per chunk over a fixed Employee/Department/Project/Technology and
+  `REPORTS_TO`/`MANAGES`/`BELONGS_TO`/`WORKS_ON`/`USES`/`DEPENDS_ON` ontology.
+  Every relationship requires a verbatim evidence substring; entity types, endpoint
+  types, duplicate triples, and unsupported relations are validated in code.
+- **Storage and lifecycle**: derived Neo4j edges carry `source_document_id`,
+  `source_chunk_id`, `evidence`, `source_document_title`, `source_document_version`,
+  `extraction_version`, and `extracted_at`. Reindex replaces a document's edges in
+  one transaction; extraction runs before any mutation, so a failed extraction keeps
+  the previous graph generation. Document deletion removes its derived edges before
+  vectors; seed edges are never touched. Graph extraction remains best-effort with
+  respect to ingestion (document stays indexed; reindex retries).
+- **Query**: the GraphRAG prompt now asks for provenance columns; without the opt-in
+  flag, uploads still never write to Neo4j. The demo seed graph remains hardcoded
+  and separate. Full reference: `docs/graphrag.md`.
+- **Demo/evaluation**: relationship-rich demo docs and gold labels under
+  `backend/app/graph/demo_docs/`, plus `scripts/seed_graph_demo.py`,
+  `scripts/eval_graph_demo.py`, and `scripts/eval_graph_qa.py`. Observed run
+  (2026-12-24, DeepSeek V4.1 Flash 1214): extraction entities 12/12 and relationships
+  22/22 unique triples (P/R/F1 1.000 on the curated demo), GraphRAG QA 6/6. These are
+  small self-authored demo results, not a general benchmark or part of the baseline.
+- **Tests**: 378 non-live (321 unit + 57 integration/e2e) + 5 live tests.
+
 ## 1.1.2 — 2026-12-17
 
 Live evaluation baseline re-record and documentation reconciliation.

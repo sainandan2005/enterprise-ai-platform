@@ -25,7 +25,7 @@ and what is still a known gap.
 3. Make the change. Put config in `app/config.py`/environment rather than code.
 4. Add or update tests under `backend/tests/`.
 5. Run the checks:
-   - `cd backend && pytest` — 362 non-live tests at this commit (306 unit + 56
+   - `cd backend && pytest` — 378 non-live tests at this commit (321 unit + 57
      integration/e2e). `pytest -m live` adds the 5 Docker-dependent live-infra tests.
    - `cd frontend && npx tsc --noEmit && npm run lint && npm run build` (no frontend
      unit/e2e suite exists at this commit).

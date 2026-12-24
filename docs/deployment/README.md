@@ -154,6 +154,10 @@ and reindex rather than relying on the process staying up.
 - The Neo4j demo graph seed is **MERGE-only**: it matches existing demo nodes and
   relationships by natural key and creates only what is missing; it never deletes
   graph data.
+- Document-derived GraphRAG extraction is opt-in with `GRAPH_EXTRACTION_ENABLED=true`
+  (one LLM call per uploaded/reindexed chunk). It writes provenance edges in one Neo4j
+  transaction; deletion removes the document's derived edges first. See
+  [docs/graphrag.md](../graphrag.md).
 - Uploaded originals live in the `UPLOAD_DIR` bind location (not a named volume in
   this Compose file). Deleting a document removes its metadata and vectors but leaves
   the stored original bytes on disk.
