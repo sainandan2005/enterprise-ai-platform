@@ -9,5 +9,6 @@ flowchart TD;
     Handler --> IsRag{Document retrieval<br/>or document metadata?}
     IsRag -->|yes| QFilter["Qdrant filter (semantic AND keyword fetch):<br/>allowed_roles contains user.role<br/>AND security_rank <= role ceiling<br/>AND optional caller filters.<br/>GET /documents and /documents/{id} apply<br/>the same two conditions (empty roles fail closed)."]
     QFilter --> Candidates[Only authorized chunks / metadata]
-    IsRag -->|SQL / GraphRAG| Unscoped["No row-level role filter:<br/>any authenticated user can ask;<br/>raw SQL REST and MCP raw SQL are Administrator-only;<br/>raw Cypher REST is Administrator-only, MCP raw Cypher has no role gate"]
+    IsRag -->|SQL| Unscoped["No row-level role filter:<br/>any authenticated user can ask;<br/>raw SQL (REST + MCP) is Administrator-only"]
+    IsRag -->|GraphRAG natural language| GACL["ACL-scoped single-hop template:<br/>allowed_roles contains user.role AND<br/>security_rank <= role ceiling on every edge;<br/>no aggregates/multi-hop; raw Cypher (REST + MCP) Administrator-only"]
     Note["Administrator must also be listed in allowed_roles for documents.<br/>Password reset does not revoke tokens; no rate limiting."]

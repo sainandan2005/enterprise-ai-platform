@@ -218,26 +218,29 @@ for guarantees.
   no `statement_timeout`; a long-running query can occupy a worker. Raw SQL through the
   REST API is Administrator-only, but natural-language SQL is available to any
   authenticated user.
-- **Cypher guard is regex-based best-effort.** `validate_cypher` requires a
-  `MATCH`/`WITH`/`RETURN` prefix and rejects `create`, `merge`, `delete`, `set`,
-  `remove`, and `drop`. It does not enforce `LIMIT` (the prompt asks for it, the code
-  does not), does not block procedures or all side-effecting constructs, and can
-  produce false positives when a blocked word appears in a string literal. The Neo4j
-  driver uses the application credentials. Use a read-only Neo4j role for any real
-  deployment.
-- **SQL and GraphRAG results are not role-scoped.** RBAC restricts who may call raw
-  SQL/Cypher routes and which documents a role can retrieve, but once a user is
-  authenticated they can ask the agent (or `/sql/query` with a question, or
-  `/graph/search`) about any business row or relationship. There is no row-level or
-  department-level security in those tools. Document-derived graph edges inherit the
-  same gap: Neo4j has no node/edge ACLs, so do not enable extraction for restricted
-  documents without adding graph-level access control. Treat the seeded business data
-  and graph as shared, synthetic data.
-- **Raw-query role rules differ by entry point.** REST raw SQL requires Administrator;
-  MCP raw SQL requires Administrator; REST raw Cypher requires Administrator; MCP raw
-  Cypher has no role gate. Natural-language SQL, natural-language Cypher, and
-  `/sql/schema` (allowlisted business tables only) are available to any authenticated
-  user on the REST side.
+- **Natural-language GraphRAG uses ACL-scoped templates; raw Cypher is the regex-guarded
+  Administrator path.** `GraphRAGTool.search()` asks the LLM only for a validated
+  single-hop plan (allowed relationship type(s), named entity, direction); the backend
+  builds a fixed parameterised Cypher template that always applies
+  `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and `LIMIT 25`. Edges
+  lacking ACL properties fail closed. `GraphRAGTool.execute()` is Administrator-only
+  in REST and MCP; `validate_cypher()` remains regex-based for that path (no enforced
+  LIMIT, best-effort write blocking). The Neo4j driver uses application credentials;
+  use a read-only Neo4j role for any real deployment.
+- **SQL result rows remain unscoped; natural-language GraphRAG is role-scoped with
+  limits.** SQL queries can still be asked by any authenticated user about any
+  allowlisted business row; there is no row-level or department-level SQL security.
+  GraphRAG natural-language lookup applies the caller's role + security ceiling to
+  each derived relationship via the template (same `allowed_roles` + `security_rank`
+  semantics as Qdrant; `Administrator` must also be listed). It is single-hop only:
+  no counts/aggregates or multi-hop traversal; no separate node ACLs (nodes appear only
+  through visible edges); legacy/manual edges without ACL properties are hidden; raw
+  Cypher is an Administrator break-glass path. Treat business data as shared, synthetic
+  data.
+- **Raw-query role rules.** REST raw SQL, MCP raw SQL, REST raw Cypher, and MCP raw
+  Cypher all require Administrator. Natural-language SQL and authenticated
+  natural-language GraphRAG (ACL-scoped) are available to authenticated users;
+  `/sql/schema` exposes only the allowlisted business tables.
 - **Document labels are uploader-controlled.** Uploaders choose `allowed_roles`,
   `security_level`, and `department`; labels are not validated against an
   authorization policy. The default for `allowed_roles` is the uploader's role plus
@@ -436,8 +439,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **377 non-live
-  tests (320 unit + 57 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **387 non-live
+  tests (328 unit + 59 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling
@@ -480,7 +483,7 @@ tests.
 | Ingestion | PDF/DOCX/MD/TXT parsing, validation, checksums, chunking, embed + Qdrant upsert via API, delete; in-place staged reindex; idempotent seeding that indexes the 8-document demo corpus (no graph seed); opt-in document-driven graph extraction with chunk/evidence provenance, transactional replace, and delete cleanup | Dedupe/retention policy; automated recovery for a post-swap reindex failure; background extraction jobs; migrations |
 | Retrieval | Vector + hybrid (BM25 + RRF), optional rerank, optional enhancement, metadata filters, traces | Meaningful parent–child expansion, standalone lexical strategy, embedding-model migration tooling |
 | Agent | LangGraph classify → plan → tools → aggregate; streaming path; fixed category plans; calculator | Conversation memory, dynamic planning, clarifying questions, web search, multi-agent coordination |
-| Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language Cypher guarded by regex; seeded business tables; opt-in document-derived entities/edges with provenance (Neo4j starts empty) | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results, entity resolution and graph citations |
+| Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language GraphRAG is ACL-scoped through validated single-hop templates (LLM plans; backend builds Cypher; raw Cypher Administrator-only); seeded business tables; opt-in document-derived entities/edges with provenance/ACL (Neo4j starts empty) | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results, entity resolution and graph citations |
 | Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge with optional model override, baseline re-recorded on the configured stack | Larger independent dataset, scheduled live runs, judge calibration, baseline sweeps across model stacks |
 | Observability | JSON logs + LogTap admin buffer, Prometheus endpoint scraping backend + Qdrant, provisioned Grafana datasource/dashboard, OTLP collector with manual spans and admin log/status views | Trace backend/UI, auto-instrumentation packages, model-service metrics, alerting, retention |
 | UI | Next.js pages: login, chat with streaming/citations/history, 401 refresh/replay, Stop/cancel, mobile sources overlay; documents; evaluation; admin users/collections/logs with fixed CRUD and visible errors | Frontend test suite, accessibility audit, error/empty-state hardening beyond the fixed flows |

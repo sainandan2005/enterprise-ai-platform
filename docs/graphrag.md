@@ -18,7 +18,8 @@ POST /api/v1/documents (or POST /documents/{id}/reindex)
            MERGE Employee / Department / Project / Technology nodes by name
            MERGE relationships keyed by (source_document_id, source_chunk_id)
            SET evidence, extraction_version, source_document_title,
-               source_document_version, extracted_at
+               source_document_version, extracted_at,
+               allowed_roles, security_rank
   → document remains indexed even if graph extraction fails (warning logged; reindex to retry)
 ```
 
@@ -51,11 +52,27 @@ Extraction prompt rules: only facts explicitly stated in the chunk (no inference
 Derived relationship properties:
 
 ```text
+allowed_roles, security_rank,
 source_document_id, source_chunk_id, evidence, extraction_version,
 source_document_title, source_document_version, extracted_at
 ```
 
-The query prompt (`app/tools/graph_tool.py`) asks the LLM to return those provenance columns; `format_graph_result()` prints every returned column (up to 25 records).
+ACL properties are copied from the document at extraction time (same `allowed_roles` and `security_rank` mapping as Qdrant; see Access control below). `format_graph_result()` prints every returned column (up to 25 records).
+
+## Access control
+
+Natural-language GraphRAG is **ACL-scoped**. The LLM no longer writes Cypher for it:
+
+1. The LLM only returns a validated JSON **plan**: one or more allowed relationship types, the named entity, and a direction (`incoming`, `outgoing`, or `both`).
+2. `build_relationship_query()` builds a fixed, parameterised Cypher template. The template **always** includes:
+   `AND $role IN r.allowed_roles AND r.security_rank <= $max_rank` on the matched relationship.
+3. The caller's role and security ceiling come from the authenticated `UserProfile` (or the resolved MCP user email). They are bound as parameters; the entity name is bound as `$entity_name` and never interpolated.
+4. Edges with no ACL properties (legacy/manual writes) **fail closed** for natural-language queries. Reindex after enabling ACL support (or clear/re-extract) to populate them.
+5. `LIMIT 25` is enforced in the template, not just requested from the model.
+
+`GraphRAGTool.execute()` (raw Cypher) is **Administrator-only** in both REST (`POST /api/v1/graph/search` with `echo_cypher`) and MCP (`run_read_only_cypher`); the tool itself now enforces the role check. Raw Cypher is the break-glass path and bypasses the template ACL; the natural-language path does not.
+
+This is one-hop template lookup, not arbitrary graph querying: questions needing multi-hop traversal, counting, aggregation, or an entity not named in the question return no graph rows (the agent still runs `enterprise_rag` for relationship queries). Node visibility is derived from visible edges — there are no separate node ACLs, so a node name appears only when reached through an allowed relationship. MCP identity is still caller-asserted (the resolved profile drives ACL, but a caller can claim another email); MCP is a local integration, not an auth boundary.
 
 ## Try it: relationship-rich demo corpus
 
@@ -83,7 +100,8 @@ With Neo4j cleared first (no demo seed), `deepseek/deepseek-v4.1-flash-1214-free
 - Entities: 12 predicted / 12 gold → precision 1.000, recall 1.000, F1 1.000.
 - Relationships: 22 unique triples predicted / 22 gold → precision 1.000, recall 1.000, F1 1.000 (27 per-document edges: duplicates across the two docs are expected).
 - Neo4j after extraction: **12 nodes, 27 edges — all 27 with provenance; 0 edges without provenance**; no seed nodes/edges.
-- GraphRAG QA: 6/6 gold questions returned all expected facts (generated Cypher included provenance columns).
+- GraphRAG QA: 6/6 gold questions returned all expected facts (template queries returned provenance columns).
+- ACL live check on the same docs (`allowed_roles = ["Administrator", "Engineering"]`): “Who reports to Maya Rao?” returned **3 rows for Administrator and Engineering, 0 for HR and Employee**; raw Cypher returned **403** for Engineering and HR.
 - Then the two demo docs were deleted: derived edges went to 0, Qdrant returned to 24 points / 8 default documents; remaining orphan nodes were cleared manually.
 - Example derived row: `Arjun Patel —BELONGS_TO→ Data Engineering`, document `graph-demo-org-directory`, chunk `0bb496ab…`, evidence “Arjun Patel is a Staff Data Engineer and belongs to the Data Engineering department.”
 
@@ -98,8 +116,8 @@ Recorded run: [`backend/tests/evaluation/graph_demo_results.json`](../backend/te
 - **The graph starts empty and is document-only.** There is no demo seed graph to mix in. Deleting the default seed documents does not affect the graph.
 - **Orphan nodes are not garbage-collected.** Deletion/reindex removes derived edges, but entity nodes that no longer participate in any relationship remain in Neo4j until cleared manually.
 - **No graph-level citations.** `citations`/`groundedness` still come only from `enterprise_rag` sources. Graph rows carry provenance (`source_document_id`, `source_chunk_id`, `evidence`) in the prompt/tool result, but there are no `Citation` objects or `[Source N]` markers for graph-only facts. Relationship queries also run `enterprise_rag`, so relevant document context may still be cited.
-- **Not role-scoped.** As with the existing SQL/Graph tools, any authenticated user can ask natural-language relationship questions; Neo4j has no row/node ACLs and derived edges inherit that gap. Do not use the feature with restricted documents until graph access control is added.
-- **Lexical Cypher guard remains.** `validate_cypher` is prefix/regex based; the prompt asks for provenance and `LIMIT 25`, `format_graph_result()` caps output, but the guard does not enforce a LIMIT or provenance. Raw Cypher via `POST /api/v1/graph/search` (`echo_cypher`) is Administrator-only.
+- **Graph ACL scope is intentionally narrow but real.** Natural-language lookup is ACL-scoped through fixed single-hop templates (`allowed_roles` + `security_rank` on each relationship). It does **not** support counts/aggregates or multi-hop questions; there are no separate node ACLs (visibility comes from allowed edges); legacy/manual edges without ACL properties are hidden; Administrator raw Cypher is a break-glass bypass; MCP identity remains caller-asserted. SQL results are still unscoped.
+- **Raw Cypher guard remains lexical.** `validate_cypher` is prefix/regex based; raw Cypher is Administrator-only in REST and MCP. Natural-language lookup never executes LLM-written Cypher; it uses the validated template with bound parameters and enforced `LIMIT 25`.
 - **Best-effort ingestion semantics.** Graph extraction failure leaves the document indexed with a warning; the previous graph generation is retained. Reindex to retry. A failure after a successful extraction but before the transaction commit rolls back the graph mutation.
 - **No graph-specific benchmark in the baseline gate.** The 57-question benchmark still has only `enterprise_rag` expected tools; the demo extraction/QA results are a separate optional evaluation, not part of the committed baseline or CI.
 
@@ -113,7 +131,7 @@ Recorded run: [`backend/tests/evaluation/graph_demo_results.json`](../backend/te
 | Ingestion hooks (upload/reindex) | `backend/app/rag/ingestion.py` (`_sync_graph`) |
 | Delete hook | `backend/app/api/documents.py` |
 | Container wiring | `backend/app/services/__init__.py` |
-| GraphRAG prompt/provenance columns | `backend/app/tools/graph_tool.py` |
+| GraphRAG plan prompt, ACL templates, raw-Cypher admin gate | `backend/app/tools/graph_tool.py` |
 | Demo docs + gold labels | `backend/app/graph/demo_docs/` |
 | Seed/eval scripts | `backend/scripts/seed_graph_demo.py`, `eval_graph_demo.py`, `eval_graph_qa.py` |
-| Tests | `backend/tests/unit/test_graph_extraction.py`, `backend/tests/integration/test_graph_extraction_api.py` |
+| Tests | `backend/tests/unit/test_graph_extraction.py`, `test_graph_acl.py`, `backend/tests/integration/test_graph_extraction_api.py`, `test_graph_acl_api.py` |

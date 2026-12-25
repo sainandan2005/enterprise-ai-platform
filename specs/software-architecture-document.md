@@ -1724,6 +1724,14 @@ Graph data is stored in:
 
 The agent should invoke GraphRAG when relationship traversal is required.
 
+> **Implementation note (1.2.2):** natural-language GraphRAG is ACL-scoped. The LLM
+> plans a validated single-hop lookup (allowed relationship type(s), named entity,
+> direction); the backend builds a fixed parameterised Cypher template that always
+> applies `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and `LIMIT 25`.
+> Edges without ACL properties fail closed. Raw Cypher is Administrator-only in REST
+> and MCP and remains regex-guarded. No aggregates or multi-hop traversal are
+> supported; SQL result rows remain unscoped.
+
 Example:
 
 ```text

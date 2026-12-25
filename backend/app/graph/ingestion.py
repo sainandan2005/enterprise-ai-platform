@@ -20,6 +20,7 @@ from app.graph.extraction import (
     GraphExtractor,
     _key,
 )
+from app.security.authorization import SECURITY_ORDER
 
 DELETE_DOCUMENT_EDGES_CYPHER = (
     "MATCH ()-[r]->() WHERE r.source_document_id = $document_id DELETE r"
@@ -52,6 +53,8 @@ def _relationship_cypher(rel_type: str, source_label: str, target_label: str) ->
         f"source_chunk_id: row.source_chunk_id}}]->(b) "
         "SET r.evidence = row.evidence, "
         "r.extraction_version = row.extraction_version, "
+        "r.allowed_roles = row.allowed_roles, "
+        "r.security_rank = row.security_rank, "
         "r.source_document_title = row.source_document_title, "
         "r.source_document_version = row.source_document_version, "
         "r.extracted_at = row.extracted_at"
@@ -94,6 +97,9 @@ class GraphIngestionService:
             raise ValueError("document has no id; cannot write graph provenance")
         title = str(getattr(document, "title", "") or "")
         version = str(getattr(document, "version", "") or "")
+        allowed_roles = list(getattr(document, "allowed_roles", []) or [])
+        security_level = str(getattr(document, "security_level", "Internal") or "Internal")
+        security_rank = SECURITY_ORDER.get(security_level, SECURITY_ORDER["Internal"])
         extracted_at = datetime.now(timezone.utc).isoformat()
 
         # Build every statement first, then write them in one transaction where
@@ -150,6 +156,8 @@ class GraphIngestionService:
                 "source_document_title": title,
                 "source_document_version": version,
                 "extracted_at": extracted_at,
+                "allowed_roles": allowed_roles,
+                "security_rank": security_rank,
             })
 
         for (rel_type, source_label, target_label), rows in rows_by_rel.items():

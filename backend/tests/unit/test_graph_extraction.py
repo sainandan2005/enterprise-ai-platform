@@ -199,7 +199,11 @@ class _StubExtractor:
 
 
 def _document():
-    return SimpleNamespace(id="doc-1", title="Org Directory", version="1.0")
+    return SimpleNamespace(
+        id="doc-1", title="Org Directory", version="1.0",
+        allowed_roles=["Administrator", "Engineering"],
+        security_level="Confidential",
+    )
 
 
 def _extraction():
@@ -244,6 +248,8 @@ class TestGraphIngestionService:
         assert row["source_chunk_id"] == "chunk-1"
         assert row["evidence"] == "Maya Rao manages the Data Platform project."
         assert row["extraction_version"]
+        assert row["allowed_roles"] == ["Administrator", "Engineering"]
+        assert row["security_rank"] == 2  # Confidential
         assert row["source_document_title"] == "Org Directory"
         assert row["source_document_version"] == "1.0"
         assert row["extracted_at"]
@@ -254,6 +260,8 @@ class TestGraphIngestionService:
             "MERGE (a)-[r:MANAGES {source_document_id: row.source_document_id, "
             "source_chunk_id: row.source_chunk_id}]->(b)" in q for q in queries
         )
+        assert any("r.allowed_roles = row.allowed_roles" in q for q in queries)
+        assert any("r.security_rank = row.security_rank" in q for q in queries)
         # Only the whitelisted relationship type appears in the MERGE query.
         assert all("r:MANAGES" in q or "r:USES" in q or "MERGE (n:" in q or q == DELETE_DOCUMENT_EDGES_CYPHER
                    for q in queries)

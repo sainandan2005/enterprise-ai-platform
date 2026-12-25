@@ -31,18 +31,26 @@ async def main() -> None:
     from app.graph import GraphClient
     from app.graph.demo import load_gold
     from app.graph.extraction import _key
+    from app.models.schemas import UserProfile
     from app.tools.graph_tool import GraphRAGTool, format_graph_result
     from app.tools.llm import LLMFactory
 
     gold = load_gold()
     graph = GraphClient()
     tool = GraphRAGTool(graph, LLMFactory.create())
+    # Evaluation uses the Administrator profile so the ACL predicates allow
+    # every derived edge whose allowed_roles includes Administrator (uploads
+    # include it by default; the demo docs' allowed_roles do).
+    admin = UserProfile(
+        id="graph-qa", email="admin@corp.local", full_name="Graph QA",
+        role="Administrator", department="Engineering", country="US",
+    )
     rows = []
     try:
         for item in gold["questions"]:
             expected = item["expected"]
             try:
-                result = await tool.search(item["question"])
+                result = await tool.search(item["question"], admin)
                 records = result["records"]
                 haystack = _key(format_graph_result(result))
                 matched = [name for name in expected if _key(name) in haystack]

@@ -36,5 +36,19 @@
     "questions": 6,
     "complete_matches": 6,
     "accuracy": 1.0
+  },
+  "acl_live_check": {
+    "documents_allowed_roles": ["Administrator", "Engineering"],
+    "question": "Who reports to Maya Rao?",
+    "records_by_role": {
+      "Administrator": 3,
+      "Engineering": 3,
+      "HR": 0,
+      "Employee": 0
+    },
+    "raw_cypher_status": {
+      "Engineering": 403,
+      "HR": 403
+    }
   }
 }

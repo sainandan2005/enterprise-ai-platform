@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.2 — 2026-12-25
+
+Graph ACLs and template-scoped GraphRAG lookup.
+
+- Natural-language GraphRAG no longer executes LLM-written Cypher. The LLM plans a
+  validated single-hop lookup (allowed relationship types, named entity, direction);
+  the backend runs a fixed parameterised Cypher template that always applies
+  `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and `LIMIT 25`.
+- Derived Neo4j relationships now carry `allowed_roles` and `security_rank` copied
+  from the source document (same semantics as Qdrant). Edges lacking ACL properties
+  fail closed for natural-language lookup; reindex to populate legacy edges.
+- Raw Cypher (`GraphRAGTool.execute`) now requires Administrator in both REST and the
+  MCP graph server; REST retains the 403 guard. The raw-Cypher regex guard remains.
+- Live ACL verification on the demo corpus (allowed roles Administrator+Engineering):
+  “Who reports to Maya Rao?” returned 3 rows for Administrator/Engineering and 0 for
+  HR/Employee; raw Cypher returned 403 for Engineering/HR. Demo docs and graph were
+  cleaned up afterward.
+- Docs/security/architecture/diagrams updated. Tests: 387 non-live (328 unit + 59
+  integration/e2e) + 5 live. Known residuals: single-hop templates only (no
+  aggregates/multi-hop), no node ACLs, MCP identity caller-asserted, SQL rows unscoped.
+
 ## 1.2.1 — 2026-12-25
 
 Remove the hardcoded demo graph seed; the Neo4j graph is now document-only.

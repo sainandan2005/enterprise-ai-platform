@@ -66,11 +66,13 @@ retries happen inside tool execution, not as a graph cycle. Streaming bypasses t
 ### Why GraphRAG?
 
 Questions like "who manages the RAG Platform?" are structural — they need edge
-traversal, not similarity. GraphRAG uses LLM-generated Cypher gated by a regex
-read-only guard against Neo4j. The graph starts empty; when
+traversal, not similarity. Natural-language GraphRAG is ACL-scoped: the LLM plans a
+single-hop lookup over the allowed relationship types and the backend runs a validated
+template that always applies the caller's `allowed_roles`/`security_rank` predicates;
+raw Cypher remains Administrator-only. The graph starts empty; when
 `GRAPH_EXTRACTION_ENABLED=true`, document-derived entities/edges with
-document/chunk/evidence provenance are written during upload/reindex. The guard is
-best-effort; see [GraphRAG](../graphrag.md) and
+document/chunk/evidence provenance and ACL properties are written during
+upload/reindex. See [GraphRAG](../graphrag.md) and
 [Limitations](../limitations.md#security-boundaries).
 
 ### Why MCP?
@@ -104,18 +106,21 @@ gaps.
 Security-by-design for documents: `allowed_roles` and a per-role `security_rank`
 ceiling live on every chunk and are enforced in the Qdrant filter for both semantic and
 keyword candidate queries, so unauthorized chunks never reach the prompt. This covers
-document retrieval only; SQL and GraphRAG results are not role-scoped.
+document retrieval only. Natural-language GraphRAG applies the same role/security
+predicates to derived graph edges through its template; SQL result rows are not
+role-scoped.
 
 ### How is security enforced?
 
 JWT auth with rotating refresh tokens (revoked on logout), RBAC route guards, Qdrant
 metadata filters for document retrieval mirrored by the document list/get endpoints,
 a tokenizer + business-table allowlist SQL guard with `LIMIT` clamping (raw SQL is
-Administrator-only), regex-based Cypher validation, an `is_relative_to` upload-root
-check for filesystem reads, caller-asserted MCP identity resolved to a least-privilege
-fallback, and secrets only via `.env`. Missing pieces include rate limiting,
-password-reset token revocation, row-level scoping of SQL/GraphRAG results, and real
-MCP authentication. See
+Administrator-only), raw-Cypher regex validation (Administrator-only), ACL-scoped natural-language GraphRAG
+single-hop templates, an `is_relative_to` upload-root check for filesystem reads,
+caller-asserted MCP identity resolved to a least-privilege fallback, and secrets only
+via `.env`. Missing pieces include rate limiting, password-reset token revocation,
+row-level scoping of SQL results (and aggregates/multi-hop GraphRAG), and real MCP
+authentication. See
 [Limitations § Security boundaries](../limitations.md#security-boundaries).
 
 ### Does it remember conversations?
