@@ -17,7 +17,7 @@ an evaluation harness, and a full-stack Next.js UI.**
 [![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20endpoint-fb6b24)](#environment-variables)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
-[![Tests](https://img.shields.io/badge/tests-378%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
+[![Tests](https://img.shields.io/badge/tests-377%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
 [![Benchmark](https://img.shields.io/badge/benchmark-57%20questions-blue)](./docs/evaluation/README.md)
 [![Containers](https://img.shields.io/badge/containers-10%20(Docker%20Compose)-blue)](./docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
@@ -77,7 +77,7 @@ fit together, not to be dropped into production unchanged.
 |------------|--------------|
 | **Enterprise RAG** | Ingests PDF / DOCX / Markdown / TXT, chunks by tokens, embeds with BGE in an isolated service, searches Qdrant (vector, or vector + BM25 hybrid), optionally reranks with a cross-encoder, and streams cited answers over SSE |
 | **Structured data** | Turns a natural-language question into a single `SELECT`, validates it with a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp, and runs it against PostgreSQL; raw SQL is Administrator-only |
-| **GraphRAG** | Turns a relationship question into Cypher, applies a regex read-only guard, and traverses Neo4j. The demo seed is a fixed org graph; with `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex also extracts ontology-constrained entities/relationships with document/chunk/evidence provenance ([details](./docs/graphrag.md)) |
+| **GraphRAG** | Turns a relationship question into Cypher, applies a regex read-only guard, and traverses Neo4j. The graph starts empty; with `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts ontology-constrained entities/relationships with document/chunk/evidence provenance ([details](./docs/graphrag.md)) |
 | **Agent orchestration** | A LangGraph state machine classifies each question and plans the minimum tool set for that category |
 | **MCP servers** | Four Model Context Protocol stdio servers expose RAG, SQL, Graph, and Filesystem tools as local integrations |
 | **Evaluation** | A 57-question benchmark with document- and chunk-level retrieval metrics, deterministic answer/abstention metrics, and agent-decision scoring |
@@ -89,14 +89,14 @@ fit together, not to be dropped into production unchanged.
 |------|--------------------------------|
 | **Framing** | Reference architecture / portfolio project. Not production-hardened; see [limitations](./docs/limitations.md). |
 | **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the configured stack, after the metric/alignment and provider-neutral config changes (see [Evaluation](#evaluation)). |
-| **Tests** | 378 non-live tests: **321 unit** + **57 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
-| **CI** | Backend CI runs the 378 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
+| **Tests** | 377 non-live tests: **320 unit** + **57 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
+| **CI** | Backend CI runs the 377 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
 | **Conversation** | Messages are persisted, listed, and deletable. Prior turns are **not** sent to the model — there is no multi-turn conversation memory. |
 | **Admin** | Health/status, collections, logs, and user management (list, create, edit, reset password), with CRUD errors surfaced in the UI modals. Not read-only; no delete-user endpoint. |
 | **MCP** | stdio servers; identity is **caller-supplied** via `user_email`, not authenticated with Bearer tokens. |
 | **Security posture** | JWT access + rotating refresh tokens, revocation of both on logout, Qdrant ACL mirrored by document metadata endpoints, tokenizer/allowlist SQL guard, `is_relative_to` filesystem sandbox. Still demonstration-grade: MCP identity is asserted, SQL/Cypher results are not role-scoped, no rate limiting or password-reset revocation. |
-| **Demo data** | Seeder creates users/business rows, MERGEs the Neo4j demo graph without deleting data, and indexes the 8 sample documents into Qdrant when infra is reachable (idempotent; re-run to fill missing vectors). Document-derived graph facts are opt-in and separate ([GraphRAG](./docs/graphrag.md)). |
+| **Demo data** | Seeder creates users/business rows and indexes the 8 sample documents into Qdrant when infra is reachable (idempotent; re-run to fill missing vectors). It does not seed Neo4j; the graph is populated only by opt-in document extraction ([GraphRAG](./docs/graphrag.md)). |
 | **Observability** | Partial by design: JSON logs (mirrored into the admin ring buffer), Prometheus scraping the backend and Qdrant, provisioned Grafana dashboard, manual OTLP spans to a collector using the `debug` exporter. No trace UI or span storage; AI services emit no metrics. |
 | **Deployment** | 10 Docker Compose containers for local/demo use; published ports bound to `127.0.0.1`, PostgreSQL uses `scram-sha-256`, images pinned, health-gated startup. No Kubernetes/Helm path, no migrations tool, no frontend test suite. |
 
@@ -199,7 +199,7 @@ flowchart TB
     subgraph Data["Datastores"]
         PG[("PostgreSQL 16<br/>users, documents, business data,<br/>conversations, eval runs")]
         QD[("Qdrant<br/>chunks + vectors")]
-        NJ[("Neo4j 5 Community<br/>org graph")]
+        NJ[("Neo4j 5 Community<br/>document graph")]
     end
 
     LLM["OpenAI-compatible chat endpoint<br/>LLM_BASE_URL + LLM_MODEL"]
@@ -267,10 +267,10 @@ Mermaid diagrams, see [`docs/architecture/README.md`](./docs/architecture/README
      database-enforced read-only role.
    - **GraphRAG:** LLM generates Cypher; a regex guard requires a `MATCH`/`WITH`/`RETURN`
      prefix and rejects common write keywords. `LIMIT` is requested by the prompt but
-     not enforced by code. The graph starts with a fixed MERGE-seeded demo org chart.
-     With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex also extracts a fixed ontology
+     not enforced by code. The graph starts empty (no demo graph seed).
+     With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts a fixed ontology
      of entities/relationships from each chunk (verbatim-evidence validated, provenance
-     on every derived edge, transactional replace, delete cleanup); see
+     on every edge, transactional replace, delete cleanup); see
      [docs/graphrag.md](./docs/graphrag.md). Without that flag, uploads only populate
      Postgres/Qdrant and never touch Neo4j.
    - **Calculator:** a restricted arithmetic evaluator.
@@ -426,13 +426,16 @@ admin password-reset endpoint or recreate the account/volume.
 ### 4. Add content and ask questions
 
 What the seeder gives you: demo users, sample business rows (departments, employees,
-projects, revenue, leave balances), a MERGEd Neo4j org graph (existing graph data is
-preserved), and the eight sample documents chunked, embedded, and indexed into Qdrant
-(when the embedding service and Qdrant are reachable). A fresh stack is therefore
-answerable immediately for the seeded questions. If indexing was skipped because infra
-was still starting, re-run it with `docker compose exec backend python -m app.seed`
-from the repository root or `cd backend && python -m app.seed` — pending or missing
-vectors are indexed on the next run.
+projects, revenue, leave balances), and the eight sample documents chunked, embedded,
+and indexed into Qdrant (when the embedding service and Qdrant are reachable). **It does
+not seed Neo4j** — the graph starts empty. A fresh stack is therefore answerable
+immediately for the seeded document questions; relationship questions need graph facts
+from uploaded/reindexed documents with `GRAPH_EXTRACTION_ENABLED=true` (or run
+`scripts/seed_graph_demo.py` for the relationship-rich demo corpus). If indexing was
+skipped because infra was still starting, re-run it with
+`docker compose exec backend python -m app.seed` from the repository root or
+`cd backend && python -m app.seed` — pending or missing vectors are indexed on the
+next run.
 
 Uploads update the graph only when `GRAPH_EXTRACTION_ENABLED=true` (one LLM call per
 chunk; off by default). Extraction is best-effort: a graph failure leaves the document
@@ -531,8 +534,10 @@ adds no extra context (see [limitations](./docs/limitations.md#retrieval-and-ran
 ## Example questions
 
 Classification is LLM-driven with a keyword fallback, so these are expected routes, not
-guarantees. The seeded business data, graph, and indexed sample documents make the
-examples answerable after the seeder runs.
+guarantees. The seeded business data and indexed sample documents make the document and
+SQL examples answerable after the seeder runs. Relationship examples need graph facts
+from document extraction (`GRAPH_EXTRACTION_ENABLED=true`) or the opt-in demo corpus;
+the graph starts empty.
 
 | Category | Example | Planned tools |
 |----------|---------|---------------|
@@ -606,7 +611,7 @@ The deterministic replay in CI works regardless.
 ```bash
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
-pytest                  # 378 non-live tests: 321 unit + 57 integration/e2e
+pytest                  # 377 non-live tests: 320 unit + 57 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -627,7 +632,7 @@ provider secret.
 
 What CI runs:
 
-- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 378
+- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 377
   non-live tests) on Python 3.11, 3.12, and 3.13.
 - **Eval Quality Gate** ([workflow](./.github/workflows/eval-gate.yml)): five
   deterministic test modules plus the recorded-baseline replay. The live benchmark job

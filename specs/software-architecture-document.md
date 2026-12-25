@@ -1689,12 +1689,12 @@ Graph data is stored in:
 
 * Neo4j Community Edition
 
-> **Implementation note (1.2.0):** the default graph is a MERGE-seeded demo org
-> graph (`SEED_CYPHER`). With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex also
-> extracts ontology-constrained entities and relationships from document chunks,
-> validated against verbatim evidence and written with document/chunk provenance in
-> one transaction; document deletion removes its derived edges. See
-> `docs/graphrag.md` for the ontology, lifecycle, demo evaluation, and limitations.
+> **Implementation note (1.2.1):** the graph starts empty; there is no hardcoded
+> demo seed. With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts
+> ontology-constrained entities and relationships from document chunks, validated
+> against verbatim evidence and written with document/chunk provenance in one
+> transaction; document deletion removes its derived edges. See `docs/graphrag.md`
+> for the ontology, lifecycle, demo evaluation, and limitations.
 
 ---
 

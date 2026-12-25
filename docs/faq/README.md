@@ -43,9 +43,9 @@ Qdrant's built-in sparse vectors.
 
 Relationship reasoning (reporting lines, project ownership, technology dependencies)
 is the platform's GraphRAG pillar. Graph traversal answers structural questions that
-document similarity handles poorly. The default graph is a fixed demo seed; opt-in
-document extraction (`GRAPH_EXTRACTION_ENABLED=true`) adds provenance-bearing entities
-and edges from uploaded chunks. See [GraphRAG](../graphrag.md).
+document similarity handles poorly. The graph starts empty and is populated only by opt-in document extraction
+(`GRAPH_EXTRACTION_ENABLED=true`), which adds provenance-bearing entities and edges
+from uploaded chunks. See [GraphRAG](../graphrag.md).
 
 ### Why Hybrid Search?
 
@@ -67,9 +67,9 @@ retries happen inside tool execution, not as a graph cycle. Streaming bypasses t
 
 Questions like "who manages the RAG Platform?" are structural — they need edge
 traversal, not similarity. GraphRAG uses LLM-generated Cypher gated by a regex
-read-only guard against Neo4j. The graph has two sources: a hardcoded demo seed and,
-when `GRAPH_EXTRACTION_ENABLED=true`, document-derived entities/edges with
-document/chunk/evidence provenance written during upload/reindex. The guard is
+read-only guard against Neo4j. The graph starts empty; when
+`GRAPH_EXTRACTION_ENABLED=true`, document-derived entities/edges with
+document/chunk/evidence provenance are written during upload/reindex. The guard is
 best-effort; see [GraphRAG](../graphrag.md) and
 [Limitations](../limitations.md#security-boundaries).
 
@@ -147,9 +147,10 @@ changes; re-record it on your own endpoint/model/dataset before gating a live ru
 
 ### Does a fresh `docker compose up` give me a searchable corpus?
 
-Yes. The seeder creates demo users and business rows, MERGEs the Neo4j demo graph
-without deleting existing data, and chunks/embeds/indexes the eight sample documents
-into Qdrant when the embedding service and Qdrant are reachable. Compose waits for the
+Yes for document questions. The seeder creates demo users and business rows and
+chunks/embeds/indexes the eight sample documents into Qdrant when the embedding service
+and Qdrant are reachable. It does not seed Neo4j; relationship questions need document
+extraction (`GRAPH_EXTRACTION_ENABLED=true`) or the opt-in relationship-rich demo corpus. Compose waits for the
 model services to be healthy before starting the backend, so the normal path produces
 a searchable corpus; re-running the seeder is idempotent and fills missing vectors.
 If indexing was skipped because infra was unavailable, re-run `python -m app.seed`.

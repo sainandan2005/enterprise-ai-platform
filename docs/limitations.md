@@ -44,9 +44,9 @@ for one synthetic organisation. The project deliberately does not attempt:
 ## Seeding and demo data
 
 - **Seeding is best-effort when infrastructure is not ready.** `python -m app.seed`
-  creates missing demo users and business rows, MERGEs the Neo4j demo graph when
-  reachable, and chunks/embeds/indexes the eight sample documents into Qdrant when the
-  embedding service and Qdrant are reachable. If either vector dependency is unavailable
+  creates missing demo users and business rows, and chunks/embeds/indexes the eight
+  sample documents into Qdrant when the embedding service and Qdrant are reachable. It
+  does not seed Neo4j; the graph starts empty. If either vector dependency is unavailable
   it prints a skip message and leaves those documents `pending`; the backend still
   starts. Re-run `python -m app.seed` (or `docker compose exec backend python -m
   app.seed`) once the services are healthy — it indexes pending documents and
@@ -68,17 +68,17 @@ for one synthetic organisation. The project deliberately does not attempt:
   directly from `SAMPLE_DOCUMENTS` and have no stored file, so
   `POST /api/v1/documents/{id}/reindex` returns "Original file is not stored". Re-run
   the seeder instead.
-- **The demo graph is MERGE-only and non-destructive.** Seeding matches existing demo
-  nodes/relationships by natural key and creates only what is missing; it does not
-  delete user-created graph data. Because it merges rather than resets, a demo node
-  whose properties were edited elsewhere will not be restored by re-seeding.
+- **The graph starts empty and has no demo seed.** There is no hardcoded org chart;
+  relationship questions need documents uploaded/reindexed with
+  `GRAPH_EXTRACTION_ENABLED=true` (or the opt-in demo corpus under
+  `app/graph/demo_docs/`). Neo4j data is not part of the business/demo seed.
 - **Document-derived GraphRAG is opt-in and bounded.** With
   `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts a fixed ontology from each
   chunk with verbatim evidence and writes derived edges carrying document/chunk
   provenance. With the default `false`, uploads never touch Neo4j. Extraction costs one
   LLM call per chunk, is best-effort (a graph failure leaves the document indexed;
   reindex retries), uses exact-name entity resolution, and does not create graph
-  citations. The seeded demo graph is still hardcoded and separate; see
+  citations. See
   [docs/graphrag.md](graphrag.md).
 - **Demo data is synthetic.** Names, revenue figures, leave balances, policies, and
   the org graph are invented for demonstration; do not load real company data into
@@ -436,8 +436,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **378 non-live
-  tests (321 unit + 57 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **377 non-live
+  tests (320 unit + 57 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling
@@ -477,10 +477,10 @@ tests.
 
 | Area | Implemented now | Not yet / next |
 |------|-----------------|----------------|
-| Ingestion | PDF/DOCX/MD/TXT parsing, validation, checksums, chunking, embed + Qdrant upsert via API, delete; in-place staged reindex; idempotent seeding that indexes the 8-document demo corpus; MERGE-only graph seed; opt-in document-driven graph extraction with chunk/evidence provenance, transactional replace, and delete cleanup | Dedupe/retention policy; automated recovery for a post-swap reindex failure; background extraction jobs; migrations |
+| Ingestion | PDF/DOCX/MD/TXT parsing, validation, checksums, chunking, embed + Qdrant upsert via API, delete; in-place staged reindex; idempotent seeding that indexes the 8-document demo corpus (no graph seed); opt-in document-driven graph extraction with chunk/evidence provenance, transactional replace, and delete cleanup | Dedupe/retention policy; automated recovery for a post-swap reindex failure; background extraction jobs; migrations |
 | Retrieval | Vector + hybrid (BM25 + RRF), optional rerank, optional enhancement, metadata filters, traces | Meaningful parent–child expansion, standalone lexical strategy, embedding-model migration tooling |
 | Agent | LangGraph classify → plan → tools → aggregate; streaming path; fixed category plans; calculator | Conversation memory, dynamic planning, clarifying questions, web search, multi-agent coordination |
-| Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language Cypher guarded by regex; seeded business tables and MERGE-only org graph; opt-in document-derived entities/edges with provenance | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results, entity resolution and graph citations |
+| Structured / graph | Natural-language SQL guarded by a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp (raw SQL Administrator-only); natural-language Cypher guarded by regex; seeded business tables; opt-in document-derived entities/edges with provenance (Neo4j starts empty) | Full SQL parser or database-enforced read-only role, `statement_timeout`, read-only Neo4j role, row-level security, role-scoped results, entity resolution and graph citations |
 | Evaluation | 57-question dataset, deterministic metrics with context alignment and unit-aware fact matching, persisted runs, baseline gate, deterministic CI replay, fixed optional judge with optional model override, baseline re-recorded on the configured stack | Larger independent dataset, scheduled live runs, judge calibration, baseline sweeps across model stacks |
 | Observability | JSON logs + LogTap admin buffer, Prometheus endpoint scraping backend + Qdrant, provisioned Grafana datasource/dashboard, OTLP collector with manual spans and admin log/status views | Trace backend/UI, auto-instrumentation packages, model-service metrics, alerting, retention |
 | UI | Next.js pages: login, chat with streaming/citations/history, 401 refresh/replay, Stop/cancel, mobile sources overlay; documents; evaluation; admin users/collections/logs with fixed CRUD and visible errors | Frontend test suite, accessibility audit, error/empty-state hardening beyond the fixed flows |

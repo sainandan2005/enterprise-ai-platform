@@ -23,9 +23,10 @@
     }
   },
   "graph": {
-    "nodes": 23,
-    "edges": 43,
+    "nodes": 12,
+    "edges": 27,
     "derived_edges": 27,
+    "edges_without_provenance": 0,
     "derived_by_document": {
       "graph-demo-org-directory": 14,
       "graph-demo-project-portfolio": 13

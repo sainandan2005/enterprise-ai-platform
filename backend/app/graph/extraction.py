@@ -1,7 +1,7 @@
 """Document-driven entity/relationship extraction for the Neo4j graph.
 
-This is deliberately a small, evidence-backed ontology over the demo graph
-labels rather than "build a general knowledge graph": every extracted edge
+This is deliberately a small, evidence-backed ontology over the platform's
+graph labels rather than "build a general knowledge graph": every extracted edge
 must carry a verbatim evidence quote from its source chunk, and both endpoints
 must be explicit entities in that chunk.
 

@@ -18,7 +18,7 @@ in [`docker-compose.yml`](../../docker-compose.yml):
 | 2 | `frontend` | `frontend/` | Next.js 14 App Router UI: Chat, Documents, Evaluation, Admin, login. Server components call the backend over the Compose network. | 3000 |
 | 3 | `postgres` | `postgres:16-alpine` | System of record: users, documents metadata, conversations/messages, retrieval traces, evaluation runs, business tables (departments, employees, projects, revenue, leave balances). | 5433 → 5432 |
 | 4 | `qdrant` | `qdrant/qdrant` | Vector store: chunk text, metadata payload (`allowed_roles`, `security_rank`, `department`, `keywords`, …), and embeddings in collection `enterprise-documents`. | 6333, 6334 |
-| 5 | `neo4j` | `neo4j:5-community` | Relationship graph: MERGE-seeded demo Employee/Department/Project/Technology nodes and `REPORTS_TO`, `MANAGES`, `BELONGS_TO`, `WORKS_ON`, `USES`, `DEPENDS_ON` edges; opt-in document extraction adds provenance-bearing edges. | 7474, 7687 |
+| 5 | `neo4j` | `neo4j:5-community` | Document-derived relationship graph: Employee/Department/Project/Technology nodes and `REPORTS_TO`, `MANAGES`, `BELONGS_TO`, `WORKS_ON`, `USES`, `DEPENDS_ON` edges with chunk/evidence provenance. Starts empty (no demo seed). | 7474, 7687 |
 | 6 | `embedding-service` | `services/embedding-service` | BAAI/bge-small-en-v1.5 (384-d) behind **FastAPI**: `POST /embed`, `GET /health`. | 8001 |
 | 7 | `reranker-service` | `services/reranker-service` | BAAI/bge-reranker-base cross-encoder behind **FastAPI**: `POST /rerank`, `GET /health`. | 8002 |
 | 8 | `prometheus` | `prom/prometheus` | Scrapes the backend's `/api/v1/metrics` and Qdrant only; no alerting rules are configured. | 9090 |
@@ -52,7 +52,7 @@ Notes on the topology:
 | `embeddings/` | HTTP client for the embedding service. |
 | `reranking/` | HTTP client for the reranker service. |
 | `tools/` | Agent tools: `sql_tool.py`, `graph_tool.py`, `calculator.py`, `filesystem.py`, and `llm.py` (`OpenAICompatibleLLM`, configured by `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`). |
-| `graph/` | Neo4j `GraphClient` (health, `run`, transaction, demo graph seed); document extraction (`extraction.py`) and provenance write lifecycle (`ingestion.py`). |
+| `graph/` | Neo4j `GraphClient` (health, `run`, transaction); document extraction (`extraction.py`) and provenance write lifecycle (`ingestion.py`). No demo graph seed. |
 | `security/` | JWT creation/verification/revocation, bcrypt, role guards, metadata authorization helpers (`is_chunk_authorized`). |
 | `evaluation/` | Dataset loading, benchmark runner, deterministic metrics, trajectory/agent scoring, optional judge, gate logic; dataset in `datasets/retrieval_benchmark.json`. |
 | `observability/` | JSON logging with correlation/request IDs, Prometheus metric registry, OTel tracing setup and manual `span()`. |
@@ -206,15 +206,14 @@ It then runs the query through the Neo4j driver. The prompt asks for `LIMIT 25`,
 LIMIT**. Raw Cypher via `POST /api/v1/graph/search` (`echo_cypher`) is Administrator
 only. See [limitations](../limitations.md#security-boundaries).
 
-**Two graph fact sources.** The seeded demo org graph is `SEED_CYPHER` in
-`graph/__init__.py` and is independent of uploaded documents. With
-`GRAPH_EXTRACTION_ENABLED=true`, upload/reindex runs `GraphExtractor` once per chunk
-over a fixed Employee/Department/Project/Technology ontology, validates verbatim
-evidence and endpoint types, and writes derived edges with
+**Document-derived graph only.** Neo4j starts empty; there is no hardcoded demo
+graph seed. With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex runs
+`GraphExtractor` once per chunk over a fixed Employee/Department/Project/Technology
+ontology, validates verbatim evidence and endpoint types, and writes edges with
 `source_document_id`, `source_chunk_id`, `evidence`, and extraction metadata in one
-Neo4j transaction (old derived edges for the document are replaced; seed edges are
-never touched). Document deletion removes its derived edges first. Details, demo
-corpus, evaluation scripts, and limitations: [docs/graphrag.md](../graphrag.md).
+Neo4j transaction (old derived edges for the document are replaced). Document
+deletion removes its derived edges first. Details, demo corpus, evaluation scripts,
+and limitations: [docs/graphrag.md](../graphrag.md).
 
 ### 8. Calculator and filesystem tools
 
@@ -251,7 +250,7 @@ chunk ID, title, source, section, page, and excerpt.
 |-------|------|----------------|
 | PostgreSQL | users, documents metadata, conversations/messages, retrieval traces, evaluation runs, business tables | SQLAlchemy async; app user `eap` by default |
 | Qdrant | chunk text, keywords, metadata payload, vectors | `enterprise-documents` collection; every retrieval query includes the security filter |
-| Neo4j | Employee/Department/Project/Technology graph | LLM-generated Cypher through the guard; seeded demo graph + opt-in document-derived provenance edges |
+| Neo4j | Employee/Department/Project/Technology graph | LLM-generated Cypher through the guard; document-derived edges with provenance; graph starts empty |
 | File system (`UPLOAD_DIR`) | original uploaded bytes, `<document_id>.<ext>` | shared upload root; read by reindex and the filesystem/MCP tools |
 
 **Document authorization** happens in `VectorStore._security_filter`: a Qdrant `must`

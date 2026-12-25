@@ -82,7 +82,8 @@ class Settings(BaseSettings):
     # Document-derived graph extraction. Opt-in because it makes one LLM call
     # per uploaded chunk. When enabled, upload/reindex extracts entities and
     # relationships into Neo4j with document/chunk provenance; deletion removes
-    # that document's derived edges. The demo seed graph is independent.
+    # that document's derived edges. The graph starts empty; there is no
+    # hardcoded demo graph seed.
     graph_extraction_enabled: bool = False
 
     # Observability

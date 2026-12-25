@@ -44,9 +44,9 @@ healthy.
 
 The backend container command is `python -m app.seed && uvicorn app.main:app ...`. The
 seed step is idempotent: it creates missing demo users, inserts missing business rows
-with `ON CONFLICT DO NOTHING`, MERGEs the Neo4j demo graph without deleting existing
-data, and — because Compose now waits for Qdrant and the embedding service — chunks,
-embeds, and indexes the eight sample documents into Qdrant. Re-runs skip documents
+with `ON CONFLICT DO NOTHING`, and — because Compose now waits for Qdrant and the
+embedding service — chunks, embeds, and indexes the eight sample documents into Qdrant.
+It does not touch Neo4j; the graph starts empty. Re-runs skip documents
 whose vectors are present and re-index missing ones. If a vector dependency is
 unavailable (for example when running the seed outside Compose), the seeder prints a
 skip message and leaves those documents `pending`; re-run `python -m app.seed` once the
@@ -151,9 +151,8 @@ and reindex rather than relying on the process staying up.
     tar czf /backup/<vol>.tgz -C /data .
   ```
 
-- The Neo4j demo graph seed is **MERGE-only**: it matches existing demo nodes and
-  relationships by natural key and creates only what is missing; it never deletes
-  graph data.
+- There is **no demo graph seed**: Neo4j starts empty and is populated only by
+  document extraction.
 - Document-derived GraphRAG extraction is opt-in with `GRAPH_EXTRACTION_ENABLED=true`
   (one LLM call per uploaded/reindexed chunk). It writes provenance edges in one Neo4j
   transaction; deletion removes the document's derived edges first. See

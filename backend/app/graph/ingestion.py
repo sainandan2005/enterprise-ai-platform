@@ -1,12 +1,12 @@
 """Write and delete document-derived graph facts in Neo4j.
 
 Only :class:`GraphRAGTool` reads the graph; this module owns the write
-lifecycle so ingestion can call a single method.  Every derived relationship
-carries provenance (document, chunk, evidence, extraction version) and is
-distinguished from the demo ``SEED_CYPHER`` edges by ``source_document_id``.
+lifecycle so ingestion can call a single method.  Every relationship in the
+document-derived graph carries provenance (document, chunk, evidence,
+extraction version) and ``source_document_id``; the graph starts empty because
+there is no hardcoded demo graph seed.
 
-Deletion/reindex removes only edges with that ``source_document_id``. Seed
-edges have no such property and are never touched.
+Deletion/reindex removes only edges with that ``source_document_id``.
 """
 from __future__ import annotations
 

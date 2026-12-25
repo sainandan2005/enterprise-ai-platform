@@ -5,7 +5,7 @@
 ## How to test
 
 1. `docker compose up -d` (or run the infra services only for local development)
-2. `cd backend && pytest` — non-live suite (378 tests at the time of writing)
+2. `cd backend && pytest` — non-live suite (377 tests at the time of writing)
 3. `cd backend && pytest -m live` — only if you changed live infrastructure paths and
    have the Docker stack running
 4. `cd frontend && npx tsc --noEmit && npm run lint && npm run build`

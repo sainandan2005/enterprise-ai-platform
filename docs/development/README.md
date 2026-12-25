@@ -63,9 +63,9 @@ Notes:
   `SECRET_KEY`, auth endpoints raise and the integration/e2e tests fail; without a
   valid `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`, LLM-backed answers cannot be
   generated and the client raises an `LLMError` naming the missing variables.
-- `python -m app.seed` creates missing demo users and business rows, MERGEs the Neo4j
-  demo graph (non-destructive), and chunks/embeds/indexes the eight sample documents
-  into Qdrant when the embedding service and Qdrant are reachable. It is idempotent and
+- `python -m app.seed` creates missing demo users and business rows, and
+  chunks/embeds/indexes the eight sample documents into Qdrant when the embedding
+  service and Qdrant are reachable. It does not seed Neo4j (the graph starts empty). It is idempotent and
   re-indexes missing vectors; if infra is unavailable it prints a skip message and
   leaves documents pending for the next run. Existing demo users' passwords are never
   reset. `SEED_DEFAULT_PASSWORD` is required outside development; in development an
@@ -132,7 +132,7 @@ containers and do not call the REST API.
 
 ```bash
 cd backend
-pytest                  # 378 non-live tests: 321 unit + 57 integration/e2e
+pytest                  # 377 non-live tests: 320 unit + 57 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 

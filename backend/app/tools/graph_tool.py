@@ -17,9 +17,9 @@ Relationships: REPORTS_TO, MANAGES, BELONGS_TO, WORKS_ON, USES, DEPENDS_ON
 Relationship provenance (properties, when present):
   source_document_id, source_chunk_id, evidence, source_document_title,
   source_document_version, extraction_version, extracted_at
-Document-derived relationships carry these properties; relationships from the
-built-in demo seed do not. Include the provenance columns in every RETURN when
-the matched relationship has them, for example:
+All document-derived relationships carry these properties. Include the
+provenance columns in every RETURN when the matched relationship has them,
+for example:
   RETURN a.name AS source, b.name AS target,
          r.source_document_id AS source_document_id,
          r.source_chunk_id AS source_chunk_id,

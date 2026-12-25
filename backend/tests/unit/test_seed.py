@@ -1,7 +1,8 @@
-"""Hermetic tests for the seed helpers, seed ingestion, and non-destructive graph seed.
+"""Hermetic tests for the seed helpers and seed ingestion.
 
 These use an in-memory SQLite database and fake embedding/vector stores, so
-they need no PostgreSQL, Qdrant, Neo4j, or embedding service.
+they need no PostgreSQL, Qdrant, Neo4j, or embedding service. The seeder no
+longer writes a demo graph; the graph is populated only by document extraction.
 """
 import hashlib
 from types import SimpleNamespace
@@ -12,7 +13,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.graph import SEED_CYPHER, GraphClient
 from app.models.orm import Document, User
 from app.rag.ingestion import IngestionService
 from app.security import hash_password, verify_password
@@ -77,26 +77,6 @@ class FakeVectorStore:
 
     async def verify_diagnostics(self, document_id=None, include_vectors=False):
         return {"points": list(self.points.get(document_id, [])) if document_id else []}
-
-
-class FakeGraphClient:
-    def __init__(self, health_status="ok"):
-        self.health_status = health_status
-        self.seeded = False
-        self.closed = False
-        self.health_calls = 0
-
-    async def health(self):
-        self.health_calls += 1
-        if self.health_status == "ok":
-            return {"status": "ok"}
-        return {"status": "error", "detail": "neo4j down"}
-
-    async def seed(self):
-        self.seeded = True
-
-    async def close(self):
-        self.closed = True
 
 
 class FakeContainer:
@@ -270,36 +250,17 @@ async def test_ingest_seed_documents_indexes_all_docs_and_is_idempotent(memory_s
     assert "seed-it-runbook" in store.points
 
 
-# -- graph seed --------------------------------------------------------------
+# -- no hardcoded demo graph -------------------------------------------------
 
 
-def test_graph_seed_cypher_is_merge_only():
-    upper = SEED_CYPHER.upper()
-    assert "MERGE" in upper
-    assert "DELETE" not in upper
-    assert "CREATE" not in upper
-    for expected in (
-        "ENGINEERING", "ALICE CHEN", "RAG PLATFORM", "POSTGRESQL",
-        "REPORTS_TO", "MANAGES", "WORKS_ON", "DEPENDS_ON",
-    ):
-        assert expected in upper
-    assert upper.count("MERGE") >= 20
+def test_no_hardcoded_demo_graph_seed():
+    import app.graph as graph_module
+    import app.seed as seed_module
+    from app.graph import GraphClient
 
-
-@pytest.mark.asyncio
-async def test_graph_seed_runs_merge_query_without_wiping_graph():
-    client = object.__new__(GraphClient)  # no driver connection needed
-    calls = []
-
-    async def fake_run(cypher, **params):
-        calls.append((cypher, params))
-        return []
-
-    client.run = fake_run
-    await client.seed()
-    assert len(calls) == 1
-    assert calls[0][0] is SEED_CYPHER
-    assert "DETACH DELETE" not in calls[0][0].upper()
+    assert not hasattr(graph_module, "SEED_CYPHER")
+    assert not hasattr(GraphClient, "seed")
+    assert not hasattr(seed_module, "GraphClient")
 
 
 # -- end-to-end seed() flow with fake infrastructure -------------------------
@@ -331,9 +292,6 @@ async def test_seed_flow_creates_users_indexes_docs_and_is_rerunnable(monkeypatc
         return created
 
     monkeypatch.setattr(services_module, "Container", make_container)
-    graph = FakeGraphClient()
-    monkeypatch.setattr(seed_module, "GraphClient", lambda: graph)
-
     await seed_module.seed()
 
     async with factory() as session:
@@ -345,7 +303,6 @@ async def test_seed_flow_creates_users_indexes_docs_and_is_rerunnable(monkeypatc
     assert len(docs) == 8
     assert all(doc.status == "indexed" for doc in docs)
     assert set(store.points) == {doc["id"] for doc in SAMPLE_DOCUMENTS}
-    assert graph.seeded and graph.closed
     assert containers[0].started and containers[0].closed
 
     first_run_ops = len(store.operations)
@@ -383,16 +340,12 @@ async def test_seed_flow_skips_indexing_when_infrastructure_is_unavailable(monke
         return FakeContainer(fail_startup=True)
 
     monkeypatch.setattr(services_module, "Container", unavailable_container)
-    graph = FakeGraphClient()
-    monkeypatch.setattr(seed_module, "GraphClient", lambda: graph)
-
     await seed_module.seed()  # must not raise; seed should not block backend startup
 
     async with factory() as session:
         docs = (await session.execute(select(Document))).scalars().all()
     assert len(docs) == 8
     assert all(doc.status == "pending" for doc in docs)
-    assert graph.seeded
     output = capsys.readouterr().out
     assert "Document indexing skipped" in output
     assert "still pending" in output

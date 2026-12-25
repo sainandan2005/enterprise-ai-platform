@@ -133,9 +133,10 @@ fallback. Existing demo users are **never** modified by a seed re-run: changing 
 variable only affects accounts created afterwards, so rotate through the admin
 reset-password endpoint or recreate the account/volume.
 
-Seeding covers missing users, missing business rows (`ON CONFLICT DO NOTHING`), a
-MERGE-only Neo4j demo graph (existing graph data is preserved), and the eight sample
-documents. When the embedding service and Qdrant are reachable, the seeder chunks,
+Seeding covers missing users, missing business rows (`ON CONFLICT DO NOTHING`) and the
+eight sample documents. It does not seed Neo4j; the graph starts empty and is populated
+only by opt-in document extraction. When the embedding service and Qdrant are reachable,
+the seeder chunks,
 embeds, and indexes the samples with stable `seed-*` IDs; a document is skipped only
 when its checksum/status are current and Qdrant actually holds points for it, so a
 fresh Qdrant volume or missing vectors are re-indexed on the next run. If either vector

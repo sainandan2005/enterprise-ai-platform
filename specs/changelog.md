@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1 — 2026-12-25
+
+Remove the hardcoded demo graph seed; the Neo4j graph is now document-only.
+
+- Deleted `SEED_CYPHER` and `GraphClient.seed()`; `python -m app.seed` no longer touches
+  Neo4j. The graph starts empty and is populated only by upload/reindex extraction with
+  `GRAPH_EXTRACTION_ENABLED=true` (or the opt-in `scripts/seed_graph_demo.py` demo corpus).
+- Demo extraction/QA rerun against an empty graph: 12 nodes, 27 edges, all 27 with
+  provenance and 0 without; GraphRAG QA 6/6; extraction P/R/F1 1.000 on the curated
+  two-document demo corpus. Demo docs and nodes were cleaned up after the run.
+- Docs, architecture diagrams, and `docs/graphrag.md` updated to remove all demo-graph-seed
+  references. Tests: 377 non-live (320 unit + 57 integration/e2e) + 5 live tests.
+
 ## 1.2.0 — 2026-12-24
 
 Document-driven GraphRAG extraction (opt-in; branch `feat/document-graph-rag`).
@@ -14,11 +27,9 @@ Document-driven GraphRAG extraction (opt-in; branch `feat/document-graph-rag`).
   `extraction_version`, and `extracted_at`. Reindex replaces a document's edges in
   one transaction; extraction runs before any mutation, so a failed extraction keeps
   the previous graph generation. Document deletion removes its derived edges before
-  vectors; seed edges are never touched. Graph extraction remains best-effort with
-  respect to ingestion (document stays indexed; reindex retries).
+vectors. Graph extraction remains best-effort with respect to ingestion (document stays indexed; reindex retries).
 - **Query**: the GraphRAG prompt now asks for provenance columns; without the opt-in
-  flag, uploads still never write to Neo4j. The demo seed graph remains hardcoded
-  and separate. Full reference: `docs/graphrag.md`.
+  flag, uploads never write to Neo4j. Full reference: `docs/graphrag.md`.
 - **Demo/evaluation**: relationship-rich demo docs and gold labels under
   `backend/app/graph/demo_docs/`, plus `scripts/seed_graph_demo.py`,
   `scripts/eval_graph_demo.py`, and `scripts/eval_graph_qa.py`. Observed run

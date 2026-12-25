@@ -71,7 +71,7 @@ frontend waits for the backend's `/api/v1/ready`):
 |-----------|---------------|------|--------------|
 | `postgres` | `postgres:16-alpine` | System of record: users, documents, business data, conversations, evaluation runs | 5433 → 5432 |
 | `qdrant` | `qdrant/qdrant` | Chunk text, metadata payloads, and vectors (`enterprise-documents`) | 6333, 6334 |
-| `neo4j` | `neo4j:5-community` | Demo-seeded org graph plus opt-in document-derived provenance edges (employees, departments, projects, technologies) | 7474, 7687 |
+| `neo4j` | `neo4j:5-community` | Document-derived provenance graph (employees, departments, projects, technologies); starts empty, no demo seed | 7474, 7687 |
 | `embedding-service` | `services/embedding-service` | BGE-small-en-v1.5 embeddings behind FastAPI (`/embed`, `/health`) | 8001 |
 | `reranker-service` | `services/reranker-service` | BGE-reranker-base cross-encoder behind FastAPI (`/rerank`, `/health`) | 8002 |
 | `backend` | `backend/` | FastAPI API + LangGraph agent + retrieval + evaluation; runs the seeder first | 8000 |
@@ -81,8 +81,9 @@ frontend waits for the backend's `/api/v1/ready`):
 | `otel-collector` | `otel/opentelemetry-collector-contrib` | Receives OTLP HTTP spans, `debug` exporter | 4318 |
 
 The `backend` container's command is `python -m app.seed && uvicorn ...`. The seeder
-creates missing demo users and business rows, MERGEs the Neo4j demo graph without
-deleting existing data, and chunks/embeds/indexes the eight sample documents into
+creates missing demo users and business rows, and indexes the eight sample documents
+  into Qdrant when infra is reachable (idempotent; re-run to fill missing vectors). It
+  does not seed Neo4j.
 Qdrant when the embedding service and Qdrant are reachable (idempotent; re-run to fill
 missing vectors). Because Compose waits for both model services to be healthy, the
 normal `docker compose up -d` path yields a searchable demo corpus. Existing demo
