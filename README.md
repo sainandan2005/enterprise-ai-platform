@@ -17,7 +17,7 @@ an evaluation harness, and a full-stack Next.js UI.**
 [![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20endpoint-fb6b24)](#environment-variables)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
-[![Tests](https://img.shields.io/badge/tests-363%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
+[![Tests](https://img.shields.io/badge/tests-387%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
 [![Benchmark](https://img.shields.io/badge/benchmark-57%20questions-blue)](./docs/evaluation/README.md)
 [![Containers](https://img.shields.io/badge/containers-10%20(Docker%20Compose)-blue)](./docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
@@ -77,7 +77,7 @@ fit together, not to be dropped into production unchanged.
 |------------|--------------|
 | **Enterprise RAG** | Ingests PDF / DOCX / Markdown / TXT, chunks by tokens, embeds with BGE in an isolated service, searches Qdrant (vector, or vector + BM25 hybrid), optionally reranks with a cross-encoder, and streams cited answers over SSE |
 | **Structured data** | Turns a natural-language question into a single `SELECT`, validates it with a tokenizer + business-table allowlist and a 200-row `LIMIT` clamp, and runs it against PostgreSQL; raw SQL is Administrator-only |
-| **GraphRAG** | Turns a relationship question into Cypher, applies a regex read-only guard, and traverses a seeded Neo4j org graph |
+| **GraphRAG** | Natural-language relationship lookup is ACL-scoped through validated single-hop templates (the LLM plans; the backend builds Cypher with document role/security predicates). Raw Cypher is Administrator-only. The graph starts empty; with `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts ontology-constrained entities/relationships with document/chunk/evidence provenance and ACL properties ([details](./docs/graphrag.md)) |
 | **Agent orchestration** | A LangGraph state machine classifies each question and plans the minimum tool set for that category |
 | **MCP servers** | Four Model Context Protocol stdio servers expose RAG, SQL, Graph, and Filesystem tools as local integrations |
 | **Evaluation** | A 57-question benchmark with document- and chunk-level retrieval metrics, deterministic answer/abstention metrics, and agent-decision scoring |
@@ -89,14 +89,14 @@ fit together, not to be dropped into production unchanged.
 |------|--------------------------------|
 | **Framing** | Reference architecture / portfolio project. Not production-hardened; see [limitations](./docs/limitations.md). |
 | **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the configured stack, after the metric/alignment and provider-neutral config changes (see [Evaluation](#evaluation)). |
-| **Tests** | 363 non-live tests: **307 unit** + **56 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
-| **CI** | Backend CI runs the 363 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
+| **Tests** | 387 non-live tests: **328 unit** + **59 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
+| **CI** | Backend CI runs the 387 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
 | **Conversation** | Messages are persisted, listed, and deletable. Prior turns are **not** sent to the model — there is no multi-turn conversation memory. |
 | **Admin** | Health/status, collections, logs, and user management (list, create, edit, reset password), with CRUD errors surfaced in the UI modals. Not read-only; no delete-user endpoint. |
 | **MCP** | stdio servers; identity is **caller-supplied** via `user_email`, not authenticated with Bearer tokens. |
-| **Security posture** | JWT access + rotating refresh tokens, revocation of both on logout, Qdrant ACL mirrored by document metadata endpoints, tokenizer/allowlist SQL guard, `is_relative_to` filesystem sandbox. Still demonstration-grade: MCP identity is asserted, SQL/Cypher results are not role-scoped, no rate limiting or password-reset revocation. |
-| **Demo data** | Seeder creates users/business rows, MERGEs the Neo4j demo graph without deleting data, and indexes the 8 sample documents into Qdrant when infra is reachable (idempotent; re-run to fill missing vectors). |
+| **Security posture** | JWT access + rotating refresh tokens, revocation of both on logout, Qdrant ACL mirrored by document metadata endpoints, tokenizer/allowlist SQL guard, `is_relative_to` filesystem sandbox. Still demonstration-grade: MCP identity is asserted, SQL result rows are not role-scoped, natural-language GraphRAG is ACL-scoped by templates, no rate limiting or password-reset revocation. |
+| **Demo data** | Seeder creates users/business rows and indexes the 8 sample documents into Qdrant when infra is reachable (idempotent; re-run to fill missing vectors). It does not seed Neo4j; the graph is populated only by opt-in document extraction ([GraphRAG](./docs/graphrag.md)). |
 | **Observability** | Partial by design: JSON logs (mirrored into the admin ring buffer), Prometheus scraping the backend and Qdrant, provisioned Grafana dashboard, manual OTLP spans to a collector using the `debug` exporter. No trace UI or span storage; AI services emit no metrics. |
 | **Deployment** | 10 Docker Compose containers for local/demo use; published ports bound to `127.0.0.1`, PostgreSQL uses `scram-sha-256`, images pinned, health-gated startup. No Kubernetes/Helm path, no migrations tool, no frontend test suite. |
 
@@ -199,7 +199,7 @@ flowchart TB
     subgraph Data["Datastores"]
         PG[("PostgreSQL 16<br/>users, documents, business data,<br/>conversations, eval runs")]
         QD[("Qdrant<br/>chunks + vectors")]
-        NJ[("Neo4j 5 Community<br/>org graph")]
+        NJ[("Neo4j 5 Community<br/>document graph")]
     end
 
     LLM["OpenAI-compatible chat endpoint<br/>LLM_BASE_URL + LLM_MODEL"]
@@ -265,9 +265,17 @@ Mermaid diagrams, see [`docs/architecture/README.md`](./docs/architecture/README
      the REST API requires Administrator; natural-language SQL remains available to any
      authenticated user. This is a lexical guard, not a full SQL parser or a
      database-enforced read-only role.
-   - **GraphRAG:** LLM generates Cypher; a regex guard requires a `MATCH`/`WITH`/`RETURN`
-     prefix and rejects common write keywords. `LIMIT` is requested by the prompt but
-     not enforced by code.
+   - **GraphRAG:** natural-language lookup is ACL-scoped. The LLM only plans a
+     single-hop lookup (allowed relationship types, a named entity, direction); the
+     backend runs a fixed parameterised Cypher template that always applies
+     `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and enforces `LIMIT 25`.
+     Edges without ACL properties are hidden. Raw Cypher is Administrator-only (REST + MCP)
+     through a regex read-only guard. The graph starts empty (no demo graph seed).
+     With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex extracts a fixed ontology
+     of entities/relationships from each chunk (verbatim-evidence validated, provenance
+     and document ACL properties on every edge, transactional replace, delete cleanup);
+     see [docs/graphrag.md](./docs/graphrag.md). Without that flag, uploads only populate
+     Postgres/Qdrant and never touch Neo4j.
    - **Calculator:** a restricted arithmetic evaluator.
    - **Filesystem:** lists uploaded filenames under the upload root; it does not read
      file bodies in the agent path (the MCP filesystem server exposes `read_file`).
@@ -353,6 +361,7 @@ Set these values in `.env`:
 | `LLM_MODEL` | Required for LLM-backed features. Model ID sent with each chat-completions request. |
 | `SECRET_KEY` | JWT signing secret. Set a long random value; outside `APP_ENV=development` the backend refuses to boot without it. |
 | `NEO4J_PASSWORD` | Required by Compose — there is no baked-in default; Compose fails fast if it is unset. |
+| `GRAPH_EXTRACTION_ENABLED` | Optional, default `false`. When `true`, upload/reindex extracts document entities and relationships into Neo4j with chunk/evidence provenance (one LLM call per chunk). See [docs/graphrag.md](./docs/graphrag.md). |
 | `SEED_DEFAULT_PASSWORD` | Base for the demo account passwords (`<base>-<role>`). Required outside development; in development an unset value generates a random one-time password for newly created accounts and prints it. Set it for stable credentials. |
 
 `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` have no defaults. If any are missing,
@@ -420,13 +429,21 @@ admin password-reset endpoint or recreate the account/volume.
 ### 4. Add content and ask questions
 
 What the seeder gives you: demo users, sample business rows (departments, employees,
-projects, revenue, leave balances), a MERGEd Neo4j org graph (existing graph data is
-preserved), and the eight sample documents chunked, embedded, and indexed into Qdrant
-(when the embedding service and Qdrant are reachable). A fresh stack is therefore
-answerable immediately for the seeded questions. If indexing was skipped because infra
-was still starting, re-run it with `docker compose exec backend python -m app.seed`
-from the repository root or `cd backend && python -m app.seed` — pending or missing
-vectors are indexed on the next run.
+projects, revenue, leave balances), and the eight sample documents chunked, embedded,
+and indexed into Qdrant (when the embedding service and Qdrant are reachable). **It does
+not seed Neo4j** — the graph starts empty. A fresh stack is therefore answerable
+immediately for the seeded document questions; relationship questions need graph facts
+from uploaded/reindexed documents with `GRAPH_EXTRACTION_ENABLED=true` (or run
+`scripts/seed_graph_demo.py` for the relationship-rich demo corpus). If indexing was
+skipped because infra was still starting, re-run it with
+`docker compose exec backend python -m app.seed` from the repository root or
+`cd backend && python -m app.seed` — pending or missing vectors are indexed on the
+next run.
+
+Uploads update the graph only when `GRAPH_EXTRACTION_ENABLED=true` (one LLM call per
+chunk; off by default). Extraction is best-effort: a graph failure leaves the document
+indexed and a reindex retries; see [docs/graphrag.md](./docs/graphrag.md) for the
+ontology, provenance, relationship-rich demo corpus, and limitations.
 
 To add your own content, upload through the **Documents** page or the API. Upload is allowed
 for Administrator, HR, Finance, and Engineering. By default the uploader's role plus
@@ -520,8 +537,10 @@ adds no extra context (see [limitations](./docs/limitations.md#retrieval-and-ran
 ## Example questions
 
 Classification is LLM-driven with a keyword fallback, so these are expected routes, not
-guarantees. The seeded business data, graph, and indexed sample documents make the
-examples answerable after the seeder runs.
+guarantees. The seeded business data and indexed sample documents make the document and
+SQL examples answerable after the seeder runs. Relationship examples need graph facts
+from document extraction (`GRAPH_EXTRACTION_ENABLED=true`) or the opt-in demo corpus;
+the graph starts empty.
 
 | Category | Example | Planned tools |
 |----------|---------|---------------|
@@ -595,7 +614,7 @@ The deterministic replay in CI works regardless.
 ```bash
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
-pytest                  # 363 non-live tests: 307 unit + 56 integration/e2e
+pytest                  # 387 non-live tests: 328 unit + 59 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -616,7 +635,7 @@ provider secret.
 
 What CI runs:
 
-- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 363
+- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 387
   non-live tests) on Python 3.11, 3.12, and 3.13.
 - **Eval Quality Gate** ([workflow](./.github/workflows/eval-gate.yml)): five
   deterministic test modules plus the recorded-baseline replay. The live benchmark job
@@ -678,16 +697,16 @@ best-effort or absent are called out in [`docs/limitations.md`](./docs/limitatio
 | **Authentication** | bcrypt password hashing; HS256 JWT access (default 60 min) and refresh (default 7 days) tokens. Refresh rotates on use: the old refresh `jti` is consumed and reuse is rejected. Logout revokes the access token and, when supplied, the refresh token (the Next.js logout route sends both) |
 | **Authorization** | Role checks via `require_roles(...)`; document-scoped metadata filters in Qdrant (`allowed_roles` + per-role `security_rank` ceiling) applied to both semantic and keyword candidate queries before ranking. Document list/get endpoints enforce the same two conditions; an empty `allowed_roles` list matches no role (fail-closed) |
 | **Structured data** | Natural-language SQL is LLM-generated then checked by a tokenizer-based guard: single `SELECT` only (CTEs/`WITH` rejected), allowlisted business tables in `public` only, app/auth tables blocked, comments/multiple statements/`INTO`/DML/DDL/locking and dangerous functions rejected, `LIMIT` clamped to 200. Raw SQL through the REST API requires **Administrator** only; natural-language SQL remains available to any authenticated user |
-| **Graph** | Cypher is LLM-generated then checked by a regex read-only guard; raw Cypher through the REST API requires Administrator |
+| **Graph** | Natural-language lookup: LLM plans a single-hop intent; backend builds a fixed template with `allowed_roles` + `security_rank` ACL predicates and `LIMIT 25`. Raw Cypher through REST or MCP requires Administrator (regex guard remains for that admin path) |
 | **Filesystem** | Reads are confined to `UPLOAD_DIR` using resolved `Path.is_relative_to` containment; the agent path lists filenames only; the MCP server can read file text up to 4,000 characters |
 | **MCP** | Identity is **caller-supplied** (`user_email`) and resolved to an active user; unknown/missing users fall back to a least-privilege Employee profile. This is a local trust model, not authentication |
 | **Secrets** | Only in `.env` (gitignored); `.env.example` holds placeholders; `SECRET_KEY` is required outside development; `SEED_DEFAULT_PASSWORD` is required outside development (development can generate a random one-time password for new accounts) |
 
 Important caveats, in brief: the SQL guard is a lexical tokenizer + allowlist, not a
 full SQL parser or database-enforced read-only role (and there is no statement
-timeout); the Cypher guard is still regex-based; RBAC is not applied to SQL/GraphRAG
-result rows (any authenticated user can ask a structured or relationship question);
-there is no rate limiting, and password reset does not revoke existing tokens; MCP
+timeout); raw Cypher still uses a regex guard and is Administrator-only; natural-language
+GraphRAG is ACL-scoped via single-hop templates, while SQL result rows are still unscoped
+(any authenticated user can ask a structured question); there is no rate limiting, and password reset does not revoke existing tokens; MCP
 callers can assert any existing user's email. See
 [limitations](./docs/limitations.md#security-boundaries) for the full treatment.
 
@@ -710,9 +729,9 @@ platform database and uses that profile for downstream authorization (document f
 on the RAG path; role checks where present). Missing or unknown identities fall back to
 an Employee profile. There is **no Bearer-token authentication on MCP**; any local
 process that can invoke a server can claim any existing email. Treat these servers as
-developer integrations behind a trusted local boundary. Raw SQL via MCP requires the
-resolved role to be Administrator (the REST API now has the same rule); raw Cypher via
-MCP has no role gate.
+developer integrations behind a trusted local boundary. Raw SQL and raw Cypher via MCP
+require the resolved role to be Administrator (the REST API has the same rule).
+Natural-language GraphRAG uses the resolved profile for ACL-scoped templates.
 
 Run a server from `backend/` (imports resolve from the app package):
 
@@ -735,8 +754,9 @@ is in [`docs/limitations.md`](./docs/limitations.md)):
 - **No multi-tenancy**; the security model assumes a single synthetic organisation.
 - **MCP identity is caller-asserted**; stdio servers assume a trusted local caller.
 - **SQL security is a lexical tokenizer + allowlist**, not a full parser or a
-  database-enforced read-only role; no `statement_timeout`; the Cypher guard is still
-  regex-based; RBAC does not scope SQL/GraphRAG rows.
+  database-enforced read-only role; no `statement_timeout`; raw Cypher is Administrator-only
+and regex-guarded; SQL result rows are unscoped, while natural-language GraphRAG is
+ACL-scoped via single-hop templates (no aggregates/multi-hop).
 - **No conversation memory**; history is stored and viewable, but each question is
   answered independently.
 - **Parent–child retrieval is currently ineffective**: the chunker creates one child

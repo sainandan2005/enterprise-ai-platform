@@ -5,6 +5,7 @@ embedding/reranker/LLM are deterministic fakes, so no infrastructure is needed.
 """
 import os
 import sys
+import json
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,13 @@ class FakeLLM:
             if "reports to" in q or "works on" in q or "manages" in q or "who reports" in q:
                 return "relationship_query"
             return "enterprise_documents"
+        if "single-hop relationship lookup" in lowered or "relationship_types" in lowered:
+            # Fake graph planner: one fixed lookup; FakeGraphClient returns a row.
+            return json.dumps({
+                "relationship_types": ["REPORTS_TO"],
+                "entity_name": "Alice Chen",
+                "direction": "incoming",
+            })
         if "select" in lowered and "postgresql" in lowered:
             return "SELECT name, budget FROM departments LIMIT 50"
         if "cypher" in lowered:

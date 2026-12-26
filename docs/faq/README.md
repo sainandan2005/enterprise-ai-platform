@@ -41,9 +41,11 @@ Qdrant's built-in sparse vectors.
 
 ### Why Neo4j?
 
-Relationship reasoning (reporting lines, project ownership, technology dependencies) is
-the platform's GraphRAG pillar. Graph traversal answers structural questions that
-document similarity handles poorly.
+Relationship reasoning (reporting lines, project ownership, technology dependencies)
+is the platform's GraphRAG pillar. Graph traversal answers structural questions that
+document similarity handles poorly. The graph starts empty and is populated only by opt-in document extraction
+(`GRAPH_EXTRACTION_ENABLED=true`), which adds provenance-bearing entities and edges
+from uploaded chunks. See [GraphRAG](../graphrag.md).
 
 ### Why Hybrid Search?
 
@@ -64,8 +66,13 @@ retries happen inside tool execution, not as a graph cycle. Streaming bypasses t
 ### Why GraphRAG?
 
 Questions like "who manages the RAG Platform?" are structural — they need edge
-traversal, not similarity. GraphRAG uses LLM-generated Cypher gated by a regex
-read-only guard against a seeded Neo4j graph. The guard is best-effort; see
+traversal, not similarity. Natural-language GraphRAG is ACL-scoped: the LLM plans a
+single-hop lookup over the allowed relationship types and the backend runs a validated
+template that always applies the caller's `allowed_roles`/`security_rank` predicates;
+raw Cypher remains Administrator-only. The graph starts empty; when
+`GRAPH_EXTRACTION_ENABLED=true`, document-derived entities/edges with
+document/chunk/evidence provenance and ACL properties are written during
+upload/reindex. See [GraphRAG](../graphrag.md) and
 [Limitations](../limitations.md#security-boundaries).
 
 ### Why MCP?
@@ -99,18 +106,21 @@ gaps.
 Security-by-design for documents: `allowed_roles` and a per-role `security_rank`
 ceiling live on every chunk and are enforced in the Qdrant filter for both semantic and
 keyword candidate queries, so unauthorized chunks never reach the prompt. This covers
-document retrieval only; SQL and GraphRAG results are not role-scoped.
+document retrieval only. Natural-language GraphRAG applies the same role/security
+predicates to derived graph edges through its template; SQL result rows are not
+role-scoped.
 
 ### How is security enforced?
 
 JWT auth with rotating refresh tokens (revoked on logout), RBAC route guards, Qdrant
 metadata filters for document retrieval mirrored by the document list/get endpoints,
 a tokenizer + business-table allowlist SQL guard with `LIMIT` clamping (raw SQL is
-Administrator-only), regex-based Cypher validation, an `is_relative_to` upload-root
-check for filesystem reads, caller-asserted MCP identity resolved to a least-privilege
-fallback, and secrets only via `.env`. Missing pieces include rate limiting,
-password-reset token revocation, row-level scoping of SQL/GraphRAG results, and real
-MCP authentication. See
+Administrator-only), raw-Cypher regex validation (Administrator-only), ACL-scoped natural-language GraphRAG
+single-hop templates, an `is_relative_to` upload-root check for filesystem reads,
+caller-asserted MCP identity resolved to a least-privilege fallback, and secrets only
+via `.env`. Missing pieces include rate limiting, password-reset token revocation,
+row-level scoping of SQL results (and aggregates/multi-hop GraphRAG), and real MCP
+authentication. See
 [Limitations § Security boundaries](../limitations.md#security-boundaries).
 
 ### Does it remember conversations?
@@ -142,9 +152,10 @@ changes; re-record it on your own endpoint/model/dataset before gating a live ru
 
 ### Does a fresh `docker compose up` give me a searchable corpus?
 
-Yes. The seeder creates demo users and business rows, MERGEs the Neo4j demo graph
-without deleting existing data, and chunks/embeds/indexes the eight sample documents
-into Qdrant when the embedding service and Qdrant are reachable. Compose waits for the
+Yes for document questions. The seeder creates demo users and business rows and
+chunks/embeds/indexes the eight sample documents into Qdrant when the embedding service
+and Qdrant are reachable. It does not seed Neo4j; relationship questions need document
+extraction (`GRAPH_EXTRACTION_ENABLED=true`) or the opt-in relationship-rich demo corpus. Compose waits for the
 model services to be healthy before starting the backend, so the normal path produces
 a searchable corpus; re-running the seeder is idempotent and fills missing vectors.
 If indexing was skipped because infra was unavailable, re-run `python -m app.seed`.

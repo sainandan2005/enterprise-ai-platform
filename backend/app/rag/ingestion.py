@@ -33,10 +33,13 @@ SECURITY_LEVELS = {"Public", "Internal", "Confidential", "Restricted"}
 class IngestionService:
     """Converts raw documents into searchable, metadata-rich chunks."""
 
-    def __init__(self, embedding_provider, vector_store):
+    def __init__(self, embedding_provider, vector_store, graph_ingestion=None):
         # Dependencies are injected (DIP) — ingestion never constructs providers.
         self._embeddings = embedding_provider
         self._vector_store = vector_store
+        # Optional document-to-graph extractor/writer. Disabled by default at
+        # the container level; tests/other callers can omit it entirely.
+        self._graph_ingestion = graph_ingestion
         self._parsers = ParserRegistry()
         self._settings = get_settings()
 
@@ -243,6 +246,7 @@ class IngestionService:
             "document indexed",
             extra={"document_id": document.id, "extra": {"chunks": len(chunks)}},
         )
+        await self._sync_graph(document, chunks)
         return document
 
     async def _replace_existing(
@@ -364,7 +368,34 @@ class IngestionService:
                 "extra": {"chunks": len(chunks), "version": version},
             },
         )
+        await self._sync_graph(document, chunks)
         return document
+
+    async def _sync_graph(self, document: Document, chunks: list[Chunk]) -> None:
+        """Best-effort document graph sync after the document itself is indexed.
+
+        Graph extraction makes LLM calls and is optional.  A transient graph
+        failure must not lose a successfully embedded document; the warning
+        tells the operator to reindex the document to retry graph extraction.
+        The previous graph generation remains until a successful extraction
+        replaces it (the service deletes old edges only after extraction).
+        """
+        if self._graph_ingestion is None:
+            return
+        try:
+            summary = await self._graph_ingestion.index_document(document, chunks)
+            logger.info(
+                "document graph synced",
+                extra={"document_id": document.id, "extra": summary},
+            )
+        except Exception as exc:  # noqa: BLE001 — doc stays indexed; retry via reindex
+            logger.warning(
+                "document graph extraction failed; document remains indexed",
+                extra={
+                    "document_id": document.id,
+                    "extra": {"error": str(exc)[:500]},
+                },
+            )
 
     async def reindex(self, db: AsyncSession, document: Document, data: bytes) -> Document:
         """Reprocess an existing document in place; bump version only on success."""

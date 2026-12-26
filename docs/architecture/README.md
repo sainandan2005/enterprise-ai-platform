@@ -18,7 +18,7 @@ in [`docker-compose.yml`](../../docker-compose.yml):
 | 2 | `frontend` | `frontend/` | Next.js 14 App Router UI: Chat, Documents, Evaluation, Admin, login. Server components call the backend over the Compose network. | 3000 |
 | 3 | `postgres` | `postgres:16-alpine` | System of record: users, documents metadata, conversations/messages, retrieval traces, evaluation runs, business tables (departments, employees, projects, revenue, leave balances). | 5433 → 5432 |
 | 4 | `qdrant` | `qdrant/qdrant` | Vector store: chunk text, metadata payload (`allowed_roles`, `security_rank`, `department`, `keywords`, …), and embeddings in collection `enterprise-documents`. | 6333, 6334 |
-| 5 | `neo4j` | `neo4j:5-community` | Relationship graph: seeded Employee/Department/Project/Technology nodes and `REPORTS_TO`, `MANAGES`, `BELONGS_TO`, `WORKS_ON`, `USES`, `DEPENDS_ON` edges. | 7474, 7687 |
+| 5 | `neo4j` | `neo4j:5-community` | Document-derived relationship graph: Employee/Department/Project/Technology nodes and `REPORTS_TO`, `MANAGES`, `BELONGS_TO`, `WORKS_ON`, `USES`, `DEPENDS_ON` edges with chunk/evidence provenance. Starts empty (no demo seed). | 7474, 7687 |
 | 6 | `embedding-service` | `services/embedding-service` | BAAI/bge-small-en-v1.5 (384-d) behind **FastAPI**: `POST /embed`, `GET /health`. | 8001 |
 | 7 | `reranker-service` | `services/reranker-service` | BAAI/bge-reranker-base cross-encoder behind **FastAPI**: `POST /rerank`, `GET /health`. | 8002 |
 | 8 | `prometheus` | `prom/prometheus` | Scrapes the backend's `/api/v1/metrics` and Qdrant only; no alerting rules are configured. | 9090 |
@@ -52,7 +52,7 @@ Notes on the topology:
 | `embeddings/` | HTTP client for the embedding service. |
 | `reranking/` | HTTP client for the reranker service. |
 | `tools/` | Agent tools: `sql_tool.py`, `graph_tool.py`, `calculator.py`, `filesystem.py`, and `llm.py` (`OpenAICompatibleLLM`, configured by `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`). |
-| `graph/` | Neo4j `GraphClient` (health, `run`, demo graph seed). |
+| `graph/` | Neo4j `GraphClient` (health, `run`, transaction); document extraction (`extraction.py`) and provenance write lifecycle (`ingestion.py`). No demo graph seed. |
 | `security/` | JWT creation/verification/revocation, bcrypt, role guards, metadata authorization helpers (`is_chunk_authorized`). |
 | `evaluation/` | Dataset loading, benchmark runner, deterministic metrics, trajectory/agent scoring, optional judge, gate logic; dataset in `datasets/retrieval_benchmark.json`. |
 | `observability/` | JSON logging with correlation/request IDs, Prometheus metric registry, OTel tracing setup and manual `span()`. |
@@ -195,16 +195,28 @@ available to any authenticated user. See
 
 ### 7. GraphRAG tool
 
-`GraphRAGTool.search()` asks the LLM for read-only Cypher, then `validate_cypher()`:
+`GraphRAGTool.search(question, user)` does **not** let the LLM write Cypher. The LLM
+only returns a validated JSON plan: allowed relationship type(s), the named entity, and
+a direction (`incoming`, `outgoing`, or `both`). `build_relationship_query()` then
+builds a fixed parameterised Cypher template that always applies
+`$role IN r.allowed_roles AND r.security_rank <= $max_rank` and `LIMIT 25`; the entity
+name/role/rank are bound parameters. Edges without ACL properties fail closed for
+natural-language lookup.
 
-- strips trailing semicolons;
-- requires a lowercased `match`, `with`, or `return` prefix;
-- rejects `create`, `merge`, `delete`, `set`, `remove`, `drop`.
+`GraphRAGTool.execute(cypher, user)` is the Administrator-only raw path in both REST
+and MCP. `validate_cypher()` remains a regex guard for that admin path: it strips a
+trailing semicolon, requires `match`/`with`/`return`, and rejects
+`create`/`merge`/`delete`/`set`/`remove`/`drop`; it does not enforce `LIMIT`. See
+[limitations](../limitations.md#security-boundaries) and [GraphRAG](../graphrag.md).
 
-It then runs the query through the Neo4j driver. The prompt asks for `LIMIT 25`, and
-`format_graph_result()` prints at most 25 records, but **the guard does not enforce a
-LIMIT**. Raw Cypher via `POST /api/v1/graph/search` (`echo_cypher`) is Administrator
-only. See [limitations](../limitations.md#security-boundaries).
+**Document-derived graph only.** Neo4j starts empty; there is no hardcoded demo
+graph seed. With `GRAPH_EXTRACTION_ENABLED=true`, upload/reindex runs
+`GraphExtractor` once per chunk over a fixed Employee/Department/Project/Technology
+ontology, validates verbatim evidence and endpoint types, and writes edges with
+`source_document_id`, `source_chunk_id`, `evidence`, and extraction metadata in one
+Neo4j transaction (old derived edges for the document are replaced). Document
+deletion removes its derived edges first. Details, demo corpus, evaluation scripts,
+and limitations: [docs/graphrag.md](../graphrag.md).
 
 ### 8. Calculator and filesystem tools
 
@@ -241,7 +253,7 @@ chunk ID, title, source, section, page, and excerpt.
 |-------|------|----------------|
 | PostgreSQL | users, documents metadata, conversations/messages, retrieval traces, evaluation runs, business tables | SQLAlchemy async; app user `eap` by default |
 | Qdrant | chunk text, keywords, metadata payload, vectors | `enterprise-documents` collection; every retrieval query includes the security filter |
-| Neo4j | Employee/Department/Project/Technology graph | LLM-generated Cypher through the guard; seeded by `GraphClient.seed()` |
+| Neo4j | Employee/Department/Project/Technology graph | ACL-scoped template lookup (LLM plans; backend builds Cypher); raw Cypher Administrator-only; document-derived edges with provenance/ACL; graph starts empty |
 | File system (`UPLOAD_DIR`) | original uploaded bytes, `<document_id>.<ext>` | shared upload root; read by reindex and the filesystem/MCP tools |
 
 **Document authorization** happens in `VectorStore._security_filter`: a Qdrant `must`
@@ -254,7 +266,10 @@ to a role that could not retrieve the chunks; an empty `allowed_roles` list matc
 role (fail-closed), and Administrator must also be listed to see a document. The
 general helper `is_chunk_authorized` still contains an Administrator break-glass branch
 for non-Qdrant callers, but the retrieval filter and metadata endpoints do not use it.
-This layer does not cover SQL/GraphRAG rows, which are not role-scoped.
+Natural-language GraphRAG applies the same `allowed_roles` + `security_rank` predicates to
+derived relationships through the validated template (Administrator must be listed too;
+raw Cypher is a separate Administrator break-glass path). SQL result rows are not
+role-scoped.
 
 ## MCP servers
 
@@ -268,7 +283,7 @@ application container via `get_container()` in `app/mcp/common_container.py`; th
 |--------|-------|-------------------|
 | `enterprise_rag_server.py` | `search_documents(query, top_k=8, user_email="")` | `resolve_user(user_email)` supplies the `UserProfile` for Qdrant filters |
 | `sql_server.py` | `ask_business_data(question, user_email="")`, `run_read_only_sql(sql, user_email="")`, `discover_schema()` | `resolve_user`; raw SQL requires the resolved role to be Administrator |
-| `graph_server.py` | `search_relationships(query, user_email="")`, `run_read_only_cypher(cypher, user_email="")` | `resolve_user` called for least-privilege logging; no role gate on raw Cypher |
+| `graph_server.py` | `search_relationships(query, user_email="")`, `run_read_only_cypher(cypher, user_email="")` | `resolve_user` supplies the `UserProfile`; natural-language search uses ACL templates; raw Cypher requires the resolved role to be Administrator |
 | `filesystem_server.py` | `list_files(subdir=".")`, `read_file(path, max_chars=4000)` | no user identity; shared upload root |
 
 **Identity model:** the caller *supplies* `user_email`; the server looks the email up

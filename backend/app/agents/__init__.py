@@ -188,7 +188,7 @@ class OrchestrationAgent:
                         sql_result = await self._sql.natural_language_query(db, question)
                         results["sql"] = format_sql_result(sql_result)
                     elif tool == "graphrag":
-                        graph_result = await self._graph.search(question)
+                        graph_result = await self._graph.search(question, state["user"])
                         results["graphrag"] = format_graph_result(graph_result)
                     elif tool == "calculator":
                         results["calculator"] = f"{question} = {safe_eval(question)}"

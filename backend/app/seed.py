@@ -1,11 +1,15 @@
-"""Idempotent data seeder: demo users (FR-002 roles), business tables, the
-demo Neo4j graph, and sample enterprise documents. Run via `python -m app.seed`.
+"""Idempotent data seeder: demo users (FR-002 roles), business tables, and
+sample enterprise documents. Run via `python -m app.seed`.
 
-Re-running is safe: existing users keep their passwords, the graph is merged
-without deleting existing data, and sample documents are only re-indexed when
-their content changed or their vectors are missing. Sample-document indexing is
-best-effort: when Qdrant or the embedding service is unavailable the seeder
-prints a clear skip message and leaves the documents pending for the next run.
+The Neo4j graph is **not** seeded here: it starts empty and is populated only
+by document extraction (``GRAPH_EXTRACTION_ENABLED=true``) or the opt-in
+relationship-rich demo corpus (``scripts/seed_graph_demo.py``).
+
+Re-running is safe: existing users keep their passwords and sample documents
+are only re-indexed when their content changed or their vectors are missing.
+Sample-document indexing is best-effort: when Qdrant or the embedding service
+is unavailable the seeder prints a clear skip message and leaves the documents
+pending for the next run.
 """
 import asyncio
 import hashlib
@@ -16,7 +20,6 @@ from sqlalchemy import select, text
 
 from app.config import get_settings
 from app.database import async_session_factory, init_db
-from app.graph import GraphClient
 from app.models.orm import Document, User
 from app.security import hash_password
 
@@ -434,19 +437,6 @@ async def seed() -> None:
         await seed_business_data(db)
         inserted_docs = await seed_documents(db)
 
-    # Graph seeding is a MERGE; it never deletes existing nodes or relationships.
-    graph_seeded = False
-    graph = GraphClient()
-    try:
-        health = await graph.health()
-        if health["status"] == "ok":
-            await graph.seed()
-            graph_seeded = True
-        else:
-            print(f"[seed] Neo4j unreachable ({health.get('detail')}); skipping graph seed")
-    finally:
-        await graph.close()
-
     # Index sample documents when Qdrant and the embedding service are reachable.
     # This is intentionally best-effort so the backend can still boot without AI
     # infrastructure; pending documents are retried on the next seed run.
@@ -474,8 +464,6 @@ async def seed() -> None:
         print("[seed] Demo users already present; existing passwords were left unchanged.")
     if inserted_docs:
         print(f"[seed] Inserted {inserted_docs} sample document record(s).")
-    if graph_seeded:
-        print("[seed] Neo4j demo graph merged; existing graph data preserved.")
     if indexing is not None:
         print(
             f"[seed] Sample documents indexed: {indexing['indexed']}, "

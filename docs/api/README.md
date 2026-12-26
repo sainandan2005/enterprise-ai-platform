@@ -114,11 +114,14 @@ or a database-enforced read-only role; there is no `statement_timeout`. See
 
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
-| `/graph/search` | POST | `{query}` → LLM-generated guarded Cypher over Neo4j; `{query, echo_cypher}` → raw Cypher (Administrator only) |
+| `/graph/search` | POST | `{query}` → ACL-scoped single-hop template lookup over Neo4j (LLM plans; backend builds Cypher); `{query, echo_cypher}` → raw Cypher (Administrator only) |
 | `/graph/health` | GET | Neo4j connectivity check |
 
-Cypher is checked by a regex guard (`MATCH`/`WITH`/`RETURN` prefix; write keywords
-rejected). The prompt asks for `LIMIT 25`; the code does not enforce it.
+Natural-language lookup returns a validated plan (allowed relationship types, named
+entity, direction); the backend builds a parameterised Cypher template that always
+applies the caller's `allowed_roles` + `security_rank` predicates and `LIMIT 25`.
+Raw Cypher uses the regex guard (`MATCH`/`WITH`/`RETURN` prefix; write keywords
+rejected) and is Administrator-only.
 
 ---
 

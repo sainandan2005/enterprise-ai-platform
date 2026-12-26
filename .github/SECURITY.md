@@ -7,9 +7,9 @@ reference-architecture project, so response is best-effort; there is no bug boun
 
 See [`docs/limitations.md`](../docs/limitations.md#security-boundaries) for the known
 security boundaries before reporting: the SQL guard is a lexical tokenizer + allowlist
-(not a full parser or a database-enforced read-only role), the Cypher guard is
-regex-based, MCP identity is caller-asserted, RBAC does not scope SQL/GraphRAG rows,
-and the Compose stack uses development credentials. Reports that restate these known
+(not a full parser or a database-enforced read-only role), raw Cypher still uses a regex guard and is Administrator-only, natural-language GraphRAG
+is ACL-scoped via single-hop templates, MCP identity is caller-asserted, SQL result rows
+are not role-scoped, and the Compose stack uses development credentials. Reports that restate these known
 limits are still welcome if you have a concrete exploit path, but please check the page
 first.
 

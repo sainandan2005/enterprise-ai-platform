@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.models.orm import User
 from app.models.schemas import ApiResponse, GraphSearchRequest
-from app.security import get_current_user
+from app.security import get_current_user, user_profile
 
 router = APIRouter(tags=["graph"])
 
@@ -19,9 +19,9 @@ async def graph_search(payload: GraphSearchRequest, request: Request,
                 detail={"code": "AUTHORIZATION_FAILED",
                         "message": "Raw Cypher requires the Administrator role"},
             )
-        result = await container.graph_tool.execute(payload.echo_cypher)
+        result = await container.graph_tool.execute(payload.echo_cypher, user_profile(user))
     else:
-        result = await container.graph_tool.search(payload.query)
+        result = await container.graph_tool.search(payload.query, user_profile(user))
     return ApiResponse(success=True, data=result)
 
 

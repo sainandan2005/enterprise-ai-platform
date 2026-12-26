@@ -79,6 +79,13 @@ class Settings(BaseSettings):
     eval_judge_enabled: bool = False
     eval_judge_model: str = ""  # optional; empty means use LLM_MODEL
 
+    # Document-derived graph extraction. Opt-in because it makes one LLM call
+    # per uploaded chunk. When enabled, upload/reindex extracts entities and
+    # relationships into Neo4j with document/chunk provenance; deletion removes
+    # that document's derived edges. The graph starts empty; there is no
+    # hardcoded demo graph seed.
+    graph_extraction_enabled: bool = False
+
     # Observability
     otel_exporter_otlp_endpoint: str = "http://localhost:4318"
     prometheus_enabled: bool = True

@@ -50,7 +50,7 @@ reindex, raw-query, and verification endpoints. Representative rules:
 | Raw SQL (`POST /sql/query` with `sql`) | **Administrator only** |
 | Natural-language SQL (`POST /sql/query` with `question`) | Any authenticated user |
 | Raw Cypher (`POST /graph/search` with `echo_cypher`) | Administrator |
-| Natural-language graph search | Any authenticated user |
+| Natural-language graph search | Any authenticated user (ACL-scoped by template; only documents whose `allowed_roles` include the user's role and whose `security_rank` fits the role ceiling) |
 | Evaluation run/results/benchmarks | Administrator or Engineering |
 | `/verify/*` (mounted only when `APP_ENV` is development/staging/test) | Administrator |
 
@@ -93,7 +93,9 @@ Limits of this control:
 - Uploaders choose `allowed_roles` and `security_level`; labels are not validated by a
   policy layer. The default `allowed_roles` is uploader role + Administrator, which
   means an admin upload is Administrator-only unless explicit roles are passed.
-- SQL and GraphRAG results are **not** role-scoped; see [Tool safety](#tool-safety).
+- SQL result rows are **not** role-scoped; natural-language GraphRAG is ACL-scoped
+  through single-hop templates (raw Cypher is Administrator-only). See
+  [Tool safety](#tool-safety).
 - The filter does not cover the filesystem tool or the MCP SQL/Graph servers.
 
 ## Tool safety
@@ -120,13 +122,14 @@ Limits of this control:
     deployment.
   - Raw SQL over REST is **Administrator-only**; natural-language SQL is available to
     any authenticated user and goes through the same guard.
-- **Cypher** (`validate_cypher`) remains regex-based: must start with `match`, `with`,
-  or `return`; rejects `create`, `merge`, `delete`, `set`, `remove`, `drop`. It does not
-  enforce `LIMIT` (the prompt asks for `LIMIT 25`; formatting prints at most 25 records),
-  may reject blocked words inside string literals, and does not block every procedure or
-  side-effecting construct. Raw Cypher over REST is Administrator-only. The Neo4j
-  driver uses the application credentials; use a read-only Neo4j role for any real
-  deployment.
+- **Cypher:** natural-language GraphRAG does not execute LLM-written Cypher. The LLM
+  plans a validated single-hop lookup; the backend runs a fixed parameterised template
+  that always applies `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and
+  `LIMIT 25`. Edges without ACL properties fail closed. Raw Cypher
+  (`GraphRAGTool.execute`) is Administrator-only in REST and MCP and remains regex-based
+  (`validate_cypher`: `match`/`with`/`return` prefix; write keywords rejected; no
+  enforced LIMIT). The Neo4j driver uses application credentials; use a read-only
+  Neo4j role for any real deployment.
 - **Filesystem** (`FilesystemTool._resolve`): resolves the candidate with `Path.resolve`
   and requires `candidate.is_relative_to(root)`, so `..` traversal and sibling names
   sharing the root's prefix (e.g. `uploads-private/`) are rejected. The upload root is
@@ -166,10 +169,9 @@ Bearer tokens and are not an HTTP surface.
 - Identity is **caller-asserted**. A local caller can claim any existing user's email,
   and the fallback is least privilege rather than denial. Do not expose the servers to
   untrusted callers.
-- Raw SQL via MCP (`run_read_only_sql`) requires the resolved role to be
-  Administrator — the same rule as the REST API. Raw Cypher via MCP
-  (`run_read_only_cypher`) has no role gate — the caller still needs local execution
-  access.
+- Raw SQL (`run_read_only_sql`) and raw Cypher (`run_read_only_cypher`) via MCP both
+  require the resolved role to be Administrator — the same rule as the REST API.
+  Natural-language graph search uses the resolved profile for ACL-scoped templates.
 - `discover_schema` and the filesystem MCP tools take no user identity.
 - No hardcoded administrator account is embedded in the MCP servers.
 
@@ -213,8 +215,9 @@ Bearer tokens and are not an HTTP surface.
 ## Known gaps in one place
 
 No multi-tenancy; caller-asserted MCP identity; SQL guard is lexical (not a parser, no
-read-only DB role or `statement_timeout`); Cypher guard is regex-based; SQL/GraphRAG
-rows are not role-scoped; uploader-controlled document labels; password reset does not
+read-only DB role or `statement_timeout`); SQL rows are not role-scoped; natural-language
+GraphRAG is ACL-scoped via single-hop templates (no aggregates/multi-hop, no node ACLs;
+raw Cypher Administrator-only and regex-guarded); uploader-controlled document labels; password reset does not
 revoke tokens; no prompt-injection or content defences; no rate limiting/lockout;
 unauthenticated metrics; development credentials in Compose (localhost-bound, password
 auth, pinned images). The rationale and "next" steps for each are in

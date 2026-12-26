@@ -1,5 +1,64 @@
 # Changelog
 
+## 1.2.2 — 2026-12-25
+
+Graph ACLs and template-scoped GraphRAG lookup.
+
+- Natural-language GraphRAG no longer executes LLM-written Cypher. The LLM plans a
+  validated single-hop lookup (allowed relationship types, named entity, direction);
+  the backend runs a fixed parameterised Cypher template that always applies
+  `$role IN r.allowed_roles AND r.security_rank <= $max_rank` and `LIMIT 25`.
+- Derived Neo4j relationships now carry `allowed_roles` and `security_rank` copied
+  from the source document (same semantics as Qdrant). Edges lacking ACL properties
+  fail closed for natural-language lookup; reindex to populate legacy edges.
+- Raw Cypher (`GraphRAGTool.execute`) now requires Administrator in both REST and the
+  MCP graph server; REST retains the 403 guard. The raw-Cypher regex guard remains.
+- Live ACL verification on the demo corpus (allowed roles Administrator+Engineering):
+  “Who reports to Maya Rao?” returned 3 rows for Administrator/Engineering and 0 for
+  HR/Employee; raw Cypher returned 403 for Engineering/HR. Demo docs and graph were
+  cleaned up afterward.
+- Docs/security/architecture/diagrams updated. Tests: 387 non-live (328 unit + 59
+  integration/e2e) + 5 live. Known residuals: single-hop templates only (no
+  aggregates/multi-hop), no node ACLs, MCP identity caller-asserted, SQL rows unscoped.
+
+## 1.2.1 — 2026-12-25
+
+Remove the hardcoded demo graph seed; the Neo4j graph is now document-only.
+
+- Deleted `SEED_CYPHER` and `GraphClient.seed()`; `python -m app.seed` no longer touches
+  Neo4j. The graph starts empty and is populated only by upload/reindex extraction with
+  `GRAPH_EXTRACTION_ENABLED=true` (or the opt-in `scripts/seed_graph_demo.py` demo corpus).
+- Demo extraction/QA rerun against an empty graph: 12 nodes, 27 edges, all 27 with
+  provenance and 0 without; GraphRAG QA 6/6; extraction P/R/F1 1.000 on the curated
+  two-document demo corpus. Demo docs and nodes were cleaned up after the run.
+- Docs, architecture diagrams, and `docs/graphrag.md` updated to remove all demo-graph-seed
+  references. Tests: 377 non-live (320 unit + 57 integration/e2e) + 5 live tests.
+
+## 1.2.0 — 2026-12-24
+
+Document-driven GraphRAG extraction (opt-in; branch `feat/document-graph-rag`).
+
+- **Extraction**: with `GRAPH_EXTRACTION_ENABLED=true`, upload and reindex run one
+  LLM call per chunk over a fixed Employee/Department/Project/Technology and
+  `REPORTS_TO`/`MANAGES`/`BELONGS_TO`/`WORKS_ON`/`USES`/`DEPENDS_ON` ontology.
+  Every relationship requires a verbatim evidence substring; entity types, endpoint
+  types, duplicate triples, and unsupported relations are validated in code.
+- **Storage and lifecycle**: derived Neo4j edges carry `source_document_id`,
+  `source_chunk_id`, `evidence`, `source_document_title`, `source_document_version`,
+  `extraction_version`, and `extracted_at`. Reindex replaces a document's edges in
+  one transaction; extraction runs before any mutation, so a failed extraction keeps
+  the previous graph generation. Document deletion removes its derived edges before
+vectors. Graph extraction remains best-effort with respect to ingestion (document stays indexed; reindex retries).
+- **Query**: the GraphRAG prompt now asks for provenance columns; without the opt-in
+  flag, uploads never write to Neo4j. Full reference: `docs/graphrag.md`.
+- **Demo/evaluation**: relationship-rich demo docs and gold labels under
+  `backend/app/graph/demo_docs/`, plus `scripts/seed_graph_demo.py`,
+  `scripts/eval_graph_demo.py`, and `scripts/eval_graph_qa.py`. Observed run
+  (2026-12-24, DeepSeek V4.1 Flash 1214): extraction entities 12/12 and relationships
+  22/22 unique triples (P/R/F1 1.000 on the curated demo), GraphRAG QA 6/6. These are
+  small self-authored demo results, not a general benchmark or part of the baseline.
+- **Tests**: 378 non-live (321 unit + 57 integration/e2e) + 5 live tests.
+
 ## 1.1.2 — 2026-12-17
 
 Live evaluation baseline re-record and documentation reconciliation.

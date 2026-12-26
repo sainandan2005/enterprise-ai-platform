@@ -131,6 +131,13 @@ async def delete_document(document_id: str, request: Request,
     document = result.scalar_one_or_none()
     if document is None:
         raise DocumentNotFound(f"Document {document_id} not found")
+    # Remove this document's derived graph edges before deleting its vectors.
+    # Seed edges have no source_document_id and are never touched. The service
+    # is a no-op when GRAPH_EXTRACTION_ENABLED is false; when enabled, a graph
+    # cleanup failure aborts the delete instead of leaving orphaned facts.
+    graph_ingestion = getattr(container, "graph_ingestion", None)
+    if graph_ingestion is not None:
+        await graph_ingestion.delete_document(document_id)
     await container.vector_store.delete_document(document_id)
     await db.execute(delete(Document).where(Document.id == document_id))
     await db.commit()
