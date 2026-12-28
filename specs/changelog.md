@@ -1,5 +1,98 @@
 # Changelog
 
+## 1.4.1 — 2026-12-27
+
+Expanded-v2 answer-generation pass completed cleanly after retrying 18 failures.
+
+- Original v2 answer pass finished with 18/165 generation failures from endpoint rate
+  limits. The 18 failed questions were rerun individually (not the whole suite); all
+  succeeded. Merged details now have answer_generation_failures=0.
+- Clean one-pass metrics: answer correctness 0.7904, claim faithfulness 0.8720,
+  groundedness 1.0000, citation precision 0.8534, refusal correctness 1.0000,
+  retrieval Recall@8 0.9866, MRR 0.7209. Per-stratum answer correctness: single-fact
+  0.8438, multi-hop 0.8526, comparative 0.6957, multi-document 0.7110.
+- Both the successful retry run and original failed attempt are retained; the final
+  report records 18 retried / 0 still failed. Still one pass, author-authored, no
+  independent annotation. A separate retrieval-improvement branch
+  (feat/hybrid-stopword-query) is not merged and not part of this result.
+
+## 1.4.0 — 2026-12-26
+
+Expanded-v2 distractor-hardened retrieval suite.
+
+- Added 28 near-duplicate alternate-edition distractor documents (changed
+  numbers/dates/roles) to expanded-v1: 52 documents / 68 chunks. Manifest and
+  corpus hash in `expanded_v2_corpus_manifest.json`.
+- Added `expanded_benchmark_v2.json`: 165 questions (dataset version 4) =
+  expanded-v1 129 + 24 hard-subset two-document questions + 12 new three-doc
+  questions; 149 answerable, 16 unanswerable. Seed/validate scripts added;
+  `eval_expanded.py` accepts dataset/manifest/suite/version/min-documents.
+- Retrieval-only ablation (149 answerable, top_n=50): default hybrid+rerank
+  Recall@8 0.9866, MRR 0.7086, nDCG 0.7758, chunk recall 0.997; vector+rerank
+  0.9888/0.7176; hybrid no-rerank 0.7640; vector no-rerank 0.9644. The default is
+  no longer saturated at Recall@8.
+- An answer-generation pass was started but abandoned after 8/165 questions in
+  44 minutes because the configured endpoint repeatedly rate-limited; v2 is a
+  retrieval-only stress test until rerun. Original v1 answer metrics are unchanged.
+- Tests: 393 non-live (334 unit + 59 integration/e2e) + 5 live.
+
+## 1.3.2 — 2026-12-26
+
+Second full pass of expanded-v1 (two-pass mean).
+
+- Reran the 129-question expanded suite once (same configured stack/model) and merged
+  both pass metric blocks into `expanded_benchmark_results.json` (repeats=2).
+- Two-pass mean: answer correctness 0.9801, claim faithfulness 0.8909, groundedness
+  1.0000, citation precision 0.8986, refusal correctness 1.0000, Recall@8 1.0000,
+  MRR 0.9845, nDCG@8 0.9886, Hit@1 0.9690, 0 generation failures. Per-stratum
+  answer correctness: single-fact 0.9844, multi-hop 0.9711, comparative 0.9783.
+- Still author-authored, no independent annotation/held-out split; default Recall@8
+  remains saturated. Hard subset / candidate-depth results use the earlier single
+  retrieval-only pass and are unchanged. Tests remain 391 non-live.
+
+## 1.3.1 — 2026-12-26
+
+Candidate-depth correction and cross-document hard subset for expanded-v1.
+
+- Added `--top-n` to the paper-side retrieval ablation and ran top_n=10/top_n=8
+  candidate-depth ablations. `top_n=50` defaults exceed the 43-chunk corpus, so the
+  rerank-on vector/hybrid tie cannot be read as evidence about hybrid retrieval;
+  tighter pools still tie after reranking, and hybrid no-rerank MRR drops from
+  0.9646 to 0.6547/0.6587. Report the tie and pool-size caveat, not a hybrid win.
+- Added `expanded_hard_subset.json`: 24 cross-document questions, each with two
+  gold documents, verbatim quotes, and required facts; validation extended and one
+  integrity test added. Retrieval-only results: Recall@8 0.9792 without rerank or
+  with top_n=8 reranking; 1.000 with default top_n=50 reranking. This provides
+  non-saturated Recall@8 headroom but not in the default end-to-end config.
+- Docs updated; tests: 391 non-live (332 unit + 59 integration/e2e) + 5 live.
+  Remaining: grow the corpus beyond 50 chunks / add near-duplicate distractors and
+  cross-doc gold sets for a non-saturated default end-to-end suite; no new answer
+  generation pass was run on the hard subset.
+
+## 1.3.0 — 2026-12-26
+
+Expanded evaluation suite (separate from the committed 57-question baseline).
+
+- Added `expanded-v1`: 24 documents (8 default seed + 2 graph demo + 14 new topic
+  docs), 43 chunks, and 129 questions (64 single-fact, 26 multi-hop, 23 comparative,
+  16 unanswerable). The dataset is `expanded_benchmark.json` (version 3) with a
+  24-document manifest and `corpus_sha256`; the original 57 entries are retained
+  unchanged. Added strict label-integrity validation for the 64 new answerable labels.
+- `EvaluationService` / `load_dataset` / `dataset_hash` accept an explicit dataset
+  path/version while keeping zero-argument default behavior for the baseline gate.
+- One full 129-question pass: answer correctness 0.9823, claim faithfulness 0.8844,
+  groundedness 1.0000, citation precision 0.8943, refusal correctness 1.0000,
+  Recall@8 1.0000 (still saturated), MRR 0.9823, 0 generation failures. Per stratum:
+  single-fact 0.9844, multi-hop 0.9808, comparative 0.9783 answer correctness.
+- 4-cell retrieval-only ablation (113 answerable): reranking improves MRR from
+  0.9590/0.9646 to 0.9823 for vector/hybrid; document Recall@8 stays 1.0000.
+  A 60-question routing pilot reached 0.9667 category accuracy and tool F1; the two
+  failures are both “which department … belongs to” questions misrouted to SQL.
+- Added seed/validate/eval scripts, 3 integrity tests, and docs. Tests: 390 non-live
+  (331 unit + 59 integration/e2e) + 5 live. Known limits: one full pass (not two
+  repeats), no independent human annotation/held-out split, RAG-only; retrieval
+  recall remains saturated. Paper files remain in the separate paper repository.
+
 ## 1.2.2 — 2026-12-25
 
 Graph ACLs and template-scoped GraphRAG lookup.

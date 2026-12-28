@@ -1,0 +1,951 @@
+[
+  {
+    "id": "hard-01",
+    "stratum": "multi_document",
+    "question": "When is the first cloud budget alert sent, and how long are Confidential records retained?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-cost",
+      "exp-data-classification"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A budget alert is sent when actual spend reaches 80% of the monthly budget.",
+        "Confidential records are retained for five years."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "80% of the monthly budget"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "five years"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-cloud-cost-q1",
+      "exp-data-classification-q2"
+    ]
+  },
+  {
+    "id": "hard-02",
+    "stratum": "multi_document",
+    "question": "When is the first cloud budget alert sent, and how long are cloud audit logs retained?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-cost",
+      "exp-cloud-security"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A budget alert is sent when actual spend reaches 80% of the monthly budget.",
+        "Cloud audit logs are retained for 400 days."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "80% of the monthly budget"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "400 days"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-cloud-cost-q1",
+      "exp-cloud-security-q2"
+    ]
+  },
+  {
+    "id": "hard-03",
+    "stratum": "multi_document",
+    "question": "How long are Confidential records retained, and how long are cloud audit logs retained?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-security",
+      "exp-data-classification"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Confidential records are retained for five years.",
+        "Cloud audit logs are retained for 400 days."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "five years"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "400 days"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-data-classification-q2",
+      "exp-cloud-security-q2"
+    ]
+  },
+  {
+    "id": "hard-04",
+    "stratum": "multi_document",
+    "question": "How long are Confidential records retained, and how long is a deprecated API version supported after its deprecation announcement?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-api-lifecycle",
+      "exp-data-classification"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Confidential records are retained for five years.",
+        "A deprecated API version remains supported for at least 12 months after the deprecation announcement."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "five years"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "12 months"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-data-classification-q2",
+      "exp-api-lifecycle-q1"
+    ]
+  },
+  {
+    "id": "hard-05",
+    "stratum": "multi_document",
+    "question": "How quickly must the on-call engineer acknowledge a Severity 1 page, and how quickly must a lost badge be reported to Facilities?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-facilities-access",
+      "exp-incident-response"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "The on-call engineer acknowledges a Severity 1 page within 5 minutes and opens an incident channel within 10 minutes.",
+        "Lost badges must be reported to Facilities within one hour and are replaced within one business day."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "5 minutes"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "within one hour"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-incident-response-q1",
+      "exp-facilities-access-q1"
+    ]
+  },
+  {
+    "id": "hard-06",
+    "stratum": "multi_document",
+    "question": "When is the weekly reliability meeting held, who assigns an onboarding buddy, and when is the benefits orientation?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-incident-response",
+      "exp-onboarding"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "The postmortem document is due within three business days and is reviewed at the weekly reliability meeting on Thursday.",
+        "The hiring manager assigns an onboarding buddy before the first day.",
+        "The People team schedules a benefits orientation on the first Friday after the start date."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "Thursday"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "hiring manager"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "first Friday after the start date"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-incident-response-q2",
+      "exp-onboarding-q3"
+    ]
+  },
+  {
+    "id": "hard-07",
+    "stratum": "multi_document",
+    "question": "Who leads the security review before a vendor can receive purchase orders, and when is the first cloud budget alert sent?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-cost",
+      "exp-vendor-onboarding"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "The security review is led by the Security Office and the financial check by Finance.",
+        "A budget alert is sent when actual spend reaches 80% of the monthly budget."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "Security Office"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "80% of the monthly budget"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-vendor-onboarding-q1",
+      "exp-cloud-cost-q1"
+    ]
+  },
+  {
+    "id": "hard-08",
+    "stratum": "multi_document",
+    "question": "Which purchases require approval from the Chief Financial Officer, what is the default monthly corporate card limit, and who approves a temporary limit above $15,000?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-corporate-cards",
+      "exp-vendor-onboarding"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Purchases above $25,000 require approval from the Chief Financial Officer.",
+        "The default monthly corporate card limit is $8,000.",
+        "A temporary limit increase above $15,000 requires approval from the Finance Director."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "above $25,000"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "$8,000"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "Finance Director"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-vendor-onboarding-q2",
+      "exp-corporate-cards-q3"
+    ]
+  },
+  {
+    "id": "hard-09",
+    "stratum": "multi_document",
+    "question": "Which WCAG level must all customer-facing web pages meet, and what HTTP status code is used for rate-limit responses?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-accessibility",
+      "exp-api-lifecycle"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "All customer-facing web pages must meet WCAG 2.2 Level AA.",
+        "Rate-limit responses use HTTP status 429."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "WCAG 2.2 Level AA"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "429"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-accessibility-q1",
+      "exp-api-lifecycle-q2"
+    ]
+  },
+  {
+    "id": "hard-10",
+    "stratum": "multi_document",
+    "question": "What contrast ratio is required for text, and what minimum TLS version is required between services?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-accessibility",
+      "exp-cloud-security"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Text must have a contrast ratio of at least 4.5:1 against its background.",
+        "Data in transit between services must use TLS 1.2 or higher."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "4.5:1"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "TLS 1.2 or higher"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-accessibility-q2",
+      "exp-cloud-security-q1"
+    ]
+  },
+  {
+    "id": "hard-11",
+    "stratum": "multi_document",
+    "question": "How long is a deprecated API version supported after its deprecation announcement, and what minimum TLS version is required between services?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-api-lifecycle",
+      "exp-cloud-security"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A deprecated API version remains supported for at least 12 months after the deprecation announcement.",
+        "Data in transit between services must use TLS 1.2 or higher."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "12 months"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "TLS 1.2 or higher"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-api-lifecycle-q1",
+      "exp-cloud-security-q1"
+    ]
+  },
+  {
+    "id": "hard-12",
+    "stratum": "multi_document",
+    "question": "What HTTP status code is used for rate-limit responses, and what is the first-response target for a Priority 2 ticket?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-api-lifecycle",
+      "exp-customer-support"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Rate-limit responses use HTTP status 429.",
+        "The first response target for Priority 1 is 15 minutes; for Priority 2 it is one hour; for Priority 3 it is one business day."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "429"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "one hour"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-api-lifecycle-q2",
+      "exp-customer-support-q1"
+    ]
+  },
+  {
+    "id": "hard-13",
+    "stratum": "multi_document",
+    "question": "On which days do production releases occur, and how long is the standard probation period?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-onboarding",
+      "exp-release-management"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Production releases occur on Tuesdays and Thursdays between 10:00 and 15:00 India time.",
+        "The standard probation period is six months."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "Tuesdays and Thursdays"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "six months"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-release-management-q1",
+      "exp-onboarding-q2"
+    ]
+  },
+  {
+    "id": "hard-14",
+    "stratum": "multi_document",
+    "question": "When does the December change freeze end, and how long is the standard probation period?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-onboarding",
+      "exp-release-management"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Releases are not allowed during the December change freeze, which runs from December 20 through January 3.",
+        "The standard probation period is six months."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "January 3"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "six months"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-release-management-q2",
+      "exp-onboarding-q2"
+    ]
+  },
+  {
+    "id": "hard-15",
+    "stratum": "multi_document",
+    "question": "How many business days before the start date do new hires receive their laptop and welcome email, and how much is the annual learning stipend per full-time employee?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-learning-development",
+      "exp-onboarding"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "New hires receive their laptop and welcome email at least three business days before their start date.",
+        "Each full-time employee receives an annual learning stipend of $1,500."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "three business days"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "$1,500"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-onboarding-q1",
+      "exp-learning-development-q1"
+    ]
+  },
+  {
+    "id": "hard-16",
+    "stratum": "multi_document",
+    "question": "How many paid conference days may an employee take per year, and within how many days must cardholders submit receipts?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-corporate-cards",
+      "exp-learning-development"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Employees may take up to three paid conference days per year.",
+        "Cardholders must submit receipts within 30 days of the transaction date."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "three paid conference days"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "30 days"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-learning-development-q2",
+      "exp-corporate-cards-q2"
+    ]
+  },
+  {
+    "id": "hard-17",
+    "stratum": "multi_document",
+    "question": "Which purchases are prohibited with a corporate card, and which three tags must every cloud resource carry?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-cost",
+      "exp-corporate-cards"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Personal purchases and cash advances are prohibited.",
+        "Every cloud resource must carry an owner, environment, and cost-center tag."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "Personal purchases"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "cash advances"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "owner"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "environment"
+          ]
+        },
+        {
+          "id": "fact-3",
+          "any_of": [
+            "cost-center"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-corporate-cards-q1",
+      "exp-cloud-cost-q2"
+    ]
+  },
+  {
+    "id": "hard-18",
+    "stratum": "multi_document",
+    "question": "What are the requirements for administrative cloud access, how often is it reviewed, and for a Severity 2 incident, is a postmortem required and how quickly is it due?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-security",
+      "exp-incident-response"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Administrative cloud access requires multi-factor authentication.",
+        "Shared administrator accounts are prohibited.",
+        "Access must be reviewed every quarter.",
+        "A postmortem is required for every Severity 1 and Severity 2 incident.",
+        "The postmortem document is due within three business days and is reviewed at the weekly reliability meeting on Thursday."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "multi-factor authentication"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "Shared administrator accounts are prohibited"
+          ]
+        },
+        {
+          "id": "fact-3",
+          "any_of": [
+            "every quarter"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "required"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "three business days"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-cloud-security-q3",
+      "exp-incident-response-q3"
+    ]
+  },
+  {
+    "id": "hard-19",
+    "stratum": "multi_document",
+    "question": "When is a Priority 1 ticket escalated to the Support Director, and what is the visitor registration deadline?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-customer-support",
+      "exp-facilities-access"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A Priority 1 ticket that is not resolved within two hours is escalated to the Support Director.",
+        "Visitors must be registered at reception at least one business day in advance."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "not resolved within two hours"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "at least one business day in advance"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-customer-support-q2",
+      "exp-facilities-access-q2"
+    ]
+  },
+  {
+    "id": "hard-20",
+    "stratum": "multi_document",
+    "question": "What is the first-response target for a Priority 2 ticket, and which WCAG level must all customer-facing web pages meet?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-accessibility",
+      "exp-customer-support"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "The first response target for Priority 1 is 15 minutes; for Priority 2 it is one hour; for Priority 3 it is one business day.",
+        "All customer-facing web pages must meet WCAG 2.2 Level AA."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "one hour"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "WCAG 2.2 Level AA"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-customer-support-q1",
+      "exp-accessibility-q1"
+    ]
+  },
+  {
+    "id": "hard-21",
+    "stratum": "multi_document",
+    "question": "How quickly must a lost badge be reported to Facilities, and how quickly must the on-call engineer acknowledge a Severity 1 page?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-facilities-access",
+      "exp-incident-response"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Lost badges must be reported to Facilities within one hour and are replaced within one business day.",
+        "The on-call engineer acknowledges a Severity 1 page within 5 minutes and opens an incident channel within 10 minutes."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "within one hour"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "5 minutes"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-facilities-access-q1",
+      "exp-incident-response-q1"
+    ]
+  },
+  {
+    "id": "hard-22",
+    "stratum": "multi_document",
+    "question": "Within how many days must training data be deleted after consent is withdrawn, and how long are Confidential records retained?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-data-classification",
+      "exp-responsible-ai"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "Training data must be deleted within 30 days after consent is withdrawn.",
+        "Confidential records are retained for five years."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "30 days"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "five years"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-responsible-ai-q2",
+      "exp-data-classification-q2"
+    ]
+  },
+  {
+    "id": "hard-23",
+    "stratum": "multi_document",
+    "question": "Which AI features require a responsible AI review, and which data classification requires approval from the Data Governance Council before external sharing?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-data-classification",
+      "exp-responsible-ai"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A responsible AI review is required for features that make decisions about credit, hiring, or employment.",
+        "Restricted data requires approval from the Data Governance Council before any external sharing."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "credit, hiring, or employment"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "Restricted"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-responsible-ai-q1",
+      "exp-data-classification-q1"
+    ]
+  },
+  {
+    "id": "hard-24",
+    "stratum": "multi_document",
+    "question": "A team's actual cloud spend reaches 100% of its monthly budget. Which alert is sent, how quickly must a cost spike above 25% be reported, and within how many days must cardholders submit receipts?",
+    "answerable": true,
+    "expected_document_ids": [
+      "exp-cloud-cost",
+      "exp-corporate-cards"
+    ],
+    "expected": {
+      "gold_quotes": [
+        "A second alert is sent at 100%.",
+        "A cost spike above 25% of the monthly budget must be reported to the cloud cost office within one business day.",
+        "Cardholders must submit receipts within 30 days of the transaction date."
+      ],
+      "required_facts": [
+        {
+          "id": "fact-1",
+          "any_of": [
+            "second alert",
+            "100%"
+          ]
+        },
+        {
+          "id": "fact-2",
+          "any_of": [
+            "one business day"
+          ]
+        },
+        {
+          "id": "fact-1",
+          "any_of": [
+            "30 days"
+          ]
+        }
+      ],
+      "tools": [
+        "enterprise_rag"
+      ]
+    },
+    "source_questions": [
+      "exp-cloud-cost-q3",
+      "exp-corporate-cards-q2"
+    ]
+  }
+]

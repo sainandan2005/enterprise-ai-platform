@@ -1,0 +1,335 @@
+{
+  "corpus_version": "expanded-v1",
+  "document_count": 24,
+  "corpus_sha256": "4e2edfaebf5782207fbd97f1ab28f8624c6db7c7aa93ce3968199344dd46e5b5",
+  "documents": [
+    {
+      "document_id": "exp-accessibility",
+      "filename": "accessibility_standard.md",
+      "title": "Accessibility Standard",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "bb997a1d4c06cd0ff5d08f03f9f998bee68e853fd9f2385521ff787a195f4a38",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-api-lifecycle",
+      "filename": "api_lifecycle.md",
+      "title": "API Versioning and Deprecation Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "a52bbb6f56224d7d53bc3bf1eeda645cba9847ba729da06120a9dc717a26e357",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-cloud-cost",
+      "filename": "cloud_cost_management.md",
+      "title": "Cloud Cost Management Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "ffddf470eedaff190e392f83b723c40121b238c9584cbfc29631011beb0e59b0",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-cloud-security",
+      "filename": "cloud_security_baseline.md",
+      "title": "Cloud Security Baseline",
+      "department": "Security",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "68fd189d766f0869fcda7cfe3a70643da4df259609ceba72f11a64198fe23a34",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-corporate-cards",
+      "filename": "corporate_cards.md",
+      "title": "Corporate Card Policy",
+      "department": "Finance",
+      "allowed_roles": [
+        "Administrator",
+        "Finance"
+      ],
+      "security_level": "Internal",
+      "sha256": "a82207319c87144746f56bddc184b581c27e55c8bc182a63ecf43c374feda7aa",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-customer-support",
+      "filename": "customer_support_sla.md",
+      "title": "Customer Support SLA",
+      "department": "Support",
+      "allowed_roles": [
+        "Administrator"
+      ],
+      "security_level": "Internal",
+      "sha256": "518c0d954fe33330060b40d26cef66f16bd69591b16cb3ab487081b03ce1bd6e",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-data-classification",
+      "filename": "data_classification.md",
+      "title": "Data Classification Standard",
+      "department": "Security",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "05e291f8f38ee62e32bec437d7d822438e697e936bdac40431be43f18908df96",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-facilities-access",
+      "filename": "office_access_visitor.md",
+      "title": "Office Access and Visitor Policy",
+      "department": "HR",
+      "allowed_roles": [
+        "Administrator",
+        "HR"
+      ],
+      "security_level": "Internal",
+      "sha256": "87a3c5eb65751655662a82c180559bd7284358b70c87d3ce31e1ddf7f3ced3ea",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-incident-response",
+      "filename": "incident_response.md",
+      "title": "Incident Response Runbook",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "f4634a18be025b1be0a94cc46d1a78a26044ca5daac3e0dfb57ad2ba8157f286",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-learning-development",
+      "filename": "learning_development.md",
+      "title": "Learning and Development Policy",
+      "department": "HR",
+      "allowed_roles": [
+        "Administrator",
+        "HR"
+      ],
+      "security_level": "Internal",
+      "sha256": "088d889ca2624288c92bf8dc2d7f90e7c1212f55b3664acf96f9aa165bd7a2b8",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-onboarding",
+      "filename": "new_hire_onboarding.md",
+      "title": "New Hire Onboarding Guide",
+      "department": "HR",
+      "allowed_roles": [
+        "Administrator",
+        "HR"
+      ],
+      "security_level": "Internal",
+      "sha256": "b5c3937e91e886a0024914c17bdf0beda4cb60b1fabb2a58212578be66442d6e",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-release-management",
+      "filename": "release_management.md",
+      "title": "Release Management Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "a9800a8abb87d093db7fea00ce92d273a3e824f3ccc79cb67dfab0a103c23ef0",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-responsible-ai",
+      "filename": "responsible_ai_usage.md",
+      "title": "Responsible AI Usage Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "42a37a1a36bc732d33372d20f0ab15087198f823468d9f6fd0fce7379dbc8cb3",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "exp-vendor-onboarding",
+      "filename": "vendor_onboarding.md",
+      "title": "Vendor Onboarding and Procurement Policy",
+      "department": "Finance",
+      "allowed_roles": [
+        "Administrator",
+        "Finance"
+      ],
+      "security_level": "Internal",
+      "sha256": "a9f92af62d26bcd9055e0e36330bd915aeb35e644f795f10d4f500ca1aed6277",
+      "source": "expanded_corpus"
+    },
+    {
+      "document_id": "graph-demo-org-directory",
+      "filename": "org_directory.md",
+      "title": "Data Engineering Org Directory",
+      "department": "Data Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "6e27de385c8c528b886f52fe19eed05d02f3503733d792805f8eafc3d6b09861",
+      "source": "graph_demo_docs"
+    },
+    {
+      "document_id": "graph-demo-project-portfolio",
+      "filename": "project_portfolio.md",
+      "title": "Data Engineering Project Portfolio",
+      "department": "Data Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "bd283b2054dc4604cfaac7639f74ed9627cd17db0442e35b01255ad33635cb57",
+      "source": "graph_demo_docs"
+    },
+    {
+      "document_id": "seed-data-retention",
+      "filename": "data-retention-policy.md",
+      "title": "Data Retention Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Finance",
+        "Engineering"
+      ],
+      "security_level": "Confidential",
+      "sha256": "6c3ed0f8a3b8b38592505481b27c9c92341abff209044f786a51f958e3cb2f75",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-eng-standards",
+      "filename": "engineering-standards.md",
+      "title": "Engineering Standards",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "Engineering"
+      ],
+      "security_level": "Internal",
+      "sha256": "3cb2fd7050f2cf180550239b55693a42550ec41fe533fc5c21d032d766f35c79",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-fin-expenses",
+      "filename": "finance-expense-policy.md",
+      "title": "Finance Expense Policy",
+      "department": "Finance",
+      "allowed_roles": [
+        "Administrator",
+        "Finance"
+      ],
+      "security_level": "Confidential",
+      "sha256": "602314b4547b8de37acb6a21f71756786d1c18e1a3c03970f0a18dc577506dac",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-hr-handbook",
+      "filename": "hr-handbook.md",
+      "title": "HR Handbook",
+      "department": "HR",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Finance",
+        "Engineering",
+        "Employee"
+      ],
+      "security_level": "Internal",
+      "sha256": "3ff4e5f809467b2f557efc9bbb1ab688130e98d0d678179943bf740f81366a44",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-it-runbook",
+      "filename": "it-runbook.md",
+      "title": "IT Runbook",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Finance",
+        "Engineering",
+        "Employee"
+      ],
+      "security_level": "Public",
+      "sha256": "f398caad5a02299886ace9d7f5362aed96cefad14024234b05a97758a37f1a5b",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-security-policy",
+      "filename": "security-policy.md",
+      "title": "Security Policy",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Finance",
+        "Engineering",
+        "Employee"
+      ],
+      "security_level": "Internal",
+      "sha256": "f1fcfb6ee8b886e37194145383a62fde370c6182eff8170fb9a8f5bab26f36fa",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-support-playbook",
+      "filename": "support-playbook.md",
+      "title": "Support Playbook",
+      "department": "Engineering",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Finance",
+        "Engineering",
+        "Employee"
+      ],
+      "security_level": "Internal",
+      "sha256": "ca7910cc506b1f5e2e471ee9b3bd755bb8cd8bf7025045129af2fa685e02cda7",
+      "source": "default_seed"
+    },
+    {
+      "document_id": "seed-travel-policy",
+      "filename": "travel-policy.md",
+      "title": "Travel Policy",
+      "department": "Finance",
+      "allowed_roles": [
+        "Administrator",
+        "HR",
+        "Finance",
+        "Engineering",
+        "Employee"
+      ],
+      "security_level": "Internal",
+      "sha256": "8ccec275d5730dd50c0bf52ffe1a275a2f86efa47c0e36e6ccbef5c7144b1b36",
+      "source": "default_seed"
+    }
+  ]
+}

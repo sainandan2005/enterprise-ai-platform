@@ -22,7 +22,7 @@ what it does not yet do.
 | [Implementation notes](./development/implementation-notes.md) | Deliberate deviations and design rationale |
 | [API](./api/README.md) | Human-readable reference for `/api/v1` |
 | [Security](./security/README.md) | Auth, authorization, metadata filtering, tool safety, MCP trust model |
-| [Evaluation](./evaluation/README.md) | Dataset, metrics, formulas, gate policy, CI vs. live runs |
+| [Evaluation](./evaluation/README.md) | Dataset, metrics, formulas, gate policy, CI vs. live runs; [expanded suite](./evaluation/expanded_benchmark.md) |
 | [Troubleshooting](./troubleshooting/README.md) | Common operational issues and fixes |
 | [FAQ](./faq/README.md) | Short answers to common platform questions |
 

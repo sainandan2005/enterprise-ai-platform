@@ -64,14 +64,15 @@ _reciprocal_rank = reciprocal_rank
 _ndcg = ndcg_at_k
 
 
-def load_dataset() -> list[dict]:
-    dataset = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
+def load_dataset(path: Path | None = None) -> list[dict]:
+    dataset_path = path or DATASET_PATH
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
     if not isinstance(dataset, list) or not dataset:
         raise ValueError("evaluation dataset must be a non-empty JSON array")
     return dataset
 
 
-def dataset_hash() -> str:
+def dataset_hash(path: Path | None = None) -> str:
     """SHA-256 of the dataset with line endings normalized to LF.
 
     Hashing raw checkout bytes made the recorded hash platform-dependent (CRLF
@@ -79,7 +80,7 @@ def dataset_hash() -> str:
     consistency check on the other. Normalize before hashing so the same
     dataset always produces the same fingerprint.
     """
-    raw = DATASET_PATH.read_bytes()
+    raw = (path or DATASET_PATH).read_bytes()
     canonical = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     return hashlib.sha256(canonical).hexdigest()
 
@@ -125,10 +126,14 @@ class EvaluationService:
         retrieval: RetrievalPipeline,
         llm: LLMProvider | None = None,
         judge_llm: LLMProvider | None = None,
+        dataset_path: Path | None = None,
+        dataset_version: int | None = None,
     ):
         self._retrieval = retrieval
         self._llm = llm
         self._judge_llm = judge_llm
+        self._dataset_path = dataset_path or DATASET_PATH
+        self._dataset_version = dataset_version or DATASET_VERSION
 
     async def run(self, db: AsyncSession, name: str = "benchmark", k: int = 8,
                   config_overrides: dict | None = None) -> EvaluationRun:
@@ -137,7 +142,10 @@ class EvaluationService:
 
         settings = get_settings()
         config_overrides = config_overrides or {}
-        dataset = load_dataset()
+        # Keep the default call shape when evaluating the built-in dataset: tests
+        # and the gate monkeypatch ``load_dataset`` with a zero-argument fake.
+        dataset = (load_dataset() if self._dataset_path == DATASET_PATH
+                   else load_dataset(self._dataset_path))
 
         strategy = config_overrides.get("retrieval_strategy", settings.retrieval_strategy)
         started = time.perf_counter()
@@ -304,7 +312,7 @@ class EvaluationService:
 
         metrics: dict = {
             "schema_version": SCHEMA_VERSION,
-            "dataset_version": DATASET_VERSION,
+            "dataset_version": self._dataset_version,
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
             "retrieval_latency_ms_mean": _avg(retrieval_latencies),
             "retrieval_latency_ms_p95": round(percentile(retrieval_latencies, 0.95), 1),
@@ -372,8 +380,9 @@ class EvaluationService:
 
         config_snapshot = {
             "suite": name,
-            "dataset_version": DATASET_VERSION,
-            "dataset_hash": dataset_hash(),
+            "dataset_version": self._dataset_version,
+            "dataset_hash": (dataset_hash() if self._dataset_path == DATASET_PATH
+                             else dataset_hash(self._dataset_path)),
             "retrieval_strategy": strategy,
             "chunking_strategy": settings.chunking_strategy,
             "chunk_size": settings.chunk_size,

@@ -311,7 +311,13 @@ any shared deployment.
   answerable, 8 unanswerable) over 8 synthetic documents, written by the project
   author. It is useful for comparing configurations and catching regressions, not for
   making general claims about model or retrieval quality. Eight documents is a
-  vocabulary, not a corpus.
+  vocabulary, not a corpus. An additional separate `expanded-v1` suite (24 docs,
+  43 chunks, 129 questions) is larger but still author-authored/synthetic; it has two
+  live passes in its report, no independent human annotation or held-out split, and
+  document Recall@8 remains saturated at 1.000. A distractor-hardened v2 (52 docs /
+  68 chunks / 165 questions; retrieval-only) lowers default hybrid+rerank Recall@8
+  to 0.9866, but it has no completed answer pass and remains author-authored. These
+  are additional artifacts, not a general benchmark.
 - **The retrieval baseline is one historical provider/model stack.** The committed
   baseline records hybrid retrieval with the reranker enabled and query enhancement
   disabled, BGE embedding/reranker models, and a generation endpoint/model that predates
@@ -439,8 +445,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **387 non-live
-  tests (328 unit + 59 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **393 non-live
+  tests (334 unit + 59 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling

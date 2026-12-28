@@ -5,6 +5,14 @@ Every run stores the full model stack and a config fingerprint, so a score can
 be attributed to the embedding model, reranker, generation LLM, and judge that
 produced it (FR-038..FR-040).
 
+The committed **57-question / 8-document** suite below is the reproducible gate.
+An additional **expanded suite** (129 questions / 24 documents, plus retrieval
+ablations and a 60-question routing pilot) is kept separate and does not replace
+the baseline: see [Expanded evaluation suite](./expanded_benchmark.md).
+The distractor-hardened next iteration is documented in
+[Expanded-v2](./expanded_benchmark_v2.md) (52 documents / 68 chunks / 165
+questions).
+
 ## What is model-agnostic, and what is not
 
 There is no single model-agnostic end-to-end score:
