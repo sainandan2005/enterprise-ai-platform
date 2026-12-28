@@ -37,6 +37,21 @@ async def test_plain_greeting_still_routes_to_small_talk():
 
 
 @pytest.mark.asyncio
+async def test_other_substantive_questions_cannot_be_routed_as_small_talk():
+    agent = OrchestrationAgent(_ClassifyLLM(), None, None, None)
+    assert await agent._classify_query(
+        "What did he work on at his previous company?"
+    ) == "enterprise_documents"
+
+
+def test_heuristic_does_not_treat_substring_hi_as_greeting():
+    assert OrchestrationAgent._heuristic_classify(
+        "Which historical summaries are available?"
+    ) == "enterprise_documents"
+
+
+
+@pytest.mark.asyncio
 async def test_plan_routes_enterprise_documents_to_rag(admin_user):
     agent = OrchestrationAgent(_NoOpLLM(), None, None, None)
     planned = agent._plan({"classification": "enterprise_documents", "question": "What is the leave policy?"})

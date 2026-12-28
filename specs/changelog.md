@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.5 — 2026-12-28
+
+Make small-talk routing conservative and generic.
+
+- `general_conversation` is now allowed only for an explicit small-talk allow-list
+  (greetings, thanks, identity/capability questions). If the LLM labels any other
+  substantive question as general_conversation, it falls through to the heuristic and
+  is routed to enterprise_documents unless a real structured/relationship/calculation
+  intent is detected.
+- Fixed the heuristic's substring "hi" check, which could match "which"/"history".
+- Strengthened the classifier prompt ("when unsure, choose enterprise_documents").
+- Added two tests; full suite 398 non-live (338 unit + 60 integration/e2e).
+
 ## 1.4.4 — 2026-12-28
 
 Resume/profile questions no longer get misclassified as general conversation.

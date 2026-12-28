@@ -46,7 +46,7 @@ CLASSIFICATION_PROMPT = f"""Classify the user's question into exactly one catego
 - relationship_query: who reports to whom, who works on which project, technology dependencies
 - calculation: pure arithmetic or math
 - multi_source: needs more than one category (e.g., revenue AND policy)
-- general_conversation: greetings, small talk, questions needing no company data. Do not choose this for a question about a named person's resume or work history.
+- general_conversation: ONLY explicit greetings, thanks, identity questions, or capability questions such as "What can you do?"; not substantive questions. If unsure between enterprise_documents and general_conversation, choose enterprise_documents. Do not choose general_conversation for a question about a named person, resume, internship, or work history.
 
 Categories: {', '.join(CATEGORIES)}
 
@@ -54,6 +54,20 @@ Output ONLY the category name. Nothing else."""
 
 # Prompt improvement: teach the model about file lookups on previously-uploaded docs.
 FS_HINT = " Use filesystem when the question refers to a recently uploaded raw file."
+
+_SMALL_TALK_PHRASES = frozenset({
+    "hi", "hello", "hey", "hi there", "hello there", "thanks", "thank you",
+    "good morning", "good afternoon", "good evening", "bye", "goodbye",
+    "how are you", "how are you doing", "how's it going", "who are you",
+    "what can you do", "what can you help with", "what can you help me with",
+    "how can you help", "how can you help me", "can you help me",
+})
+
+
+def _is_explicit_small_talk(question: str) -> bool:
+    """Only greetings/small talk may skip retrieval; substantive questions route to RAG."""
+    clean = question.strip().lower().strip("!? .")
+    return clean in _SMALL_TALK_PHRASES
 
 
 class AgentState(TypedDict, total=False):
@@ -111,8 +125,10 @@ class OrchestrationAgent:
             pass
         if classification is None:
             classification = self._heuristic_classify(question)
-        if classification == "general_conversation" and self._looks_like_document_question(question):
-            return "enterprise_documents"
+        if classification == "general_conversation" and not _is_explicit_small_talk(question):
+            classification = self._heuristic_classify(question)
+            if classification == "general_conversation":
+                classification = "enterprise_documents"
         return classification
 
     @staticmethod
@@ -138,7 +154,7 @@ class OrchestrationAgent:
             return "calculation"
         if any(t in q for t in ("policy", "document", "procedure", "handbook", "guideline", "benefit", "resume", "who is", "internship", "work experience", "education", "university", "college", "certification")):
             return "enterprise_documents"
-        if any(t in q for t in ("hi", "hello", "how are you", "who are you", "thanks", "thank you")):
+        if _is_explicit_small_talk(question):
             return "general_conversation"
         # Default to RAG for all other queries
         return "enterprise_documents"
