@@ -74,6 +74,7 @@ export default function DocumentsPage() {
   }, [load]);
 
   const isAdmin = user?.role === "Administrator";
+  const canUpload = user !== null && ["Administrator", "HR", "Finance", "Engineering"].includes(user.role ?? "");
 
   async function handleFilesSelected(files: FileList | File[]) {
     const list = Array.from(files);
@@ -187,44 +188,50 @@ export default function DocumentsPage() {
             chunks, and indexes them for retrieval.
           </p>
         </div>
-        <Button
-          variant="primary-sm"
-          loading={uploading}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          Upload document
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPT_ATTR}
-          multiple
-          className="hidden"
-          onChange={onFileChange}
-        />
+        {canUpload && (
+          <>
+            <Button
+              variant="primary-sm"
+              loading={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Upload document
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={ACCEPT_ATTR}
+              multiple
+              className="hidden"
+              onChange={onFileChange}
+            />
+          </>
+        )}
       </div>
 
       {/* Drop zone */}
-      <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragActive(true);
-        }}
-        onDragLeave={() => setDragActive(false)}
-        onDrop={onDrop}
-        onClick={() => fileInputRef.current?.click()}
-        className={[
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center transition-colors",
-          dragActive
-            ? "border-link bg-link-bg-soft/40"
-            : "border-hairline-strong bg-canvas hover:bg-canvas-soft",
-        ].join(" ")}
-      >
-        <p className="text-sm leading-5 tracking-body-sm text-ink">
-          Drag and drop files here, or click to browse.
-        </p>
-        <p className="caption-mono">PDF · DOCX · MD · TXT</p>
-      </div>
+      {canUpload && (
+        <div
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={onDrop}
+          onClick={() => fileInputRef.current?.click()}
+          className={[
+            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center transition-colors",
+            dragActive
+              ? "border-link bg-link-bg-soft/40"
+              : "border-hairline-strong bg-canvas hover:bg-canvas-soft",
+          ].join(" ")}
+        >
+          <p className="text-sm leading-5 tracking-body-sm text-ink">
+            Drag and drop files here, or click to browse.
+          </p>
+          <p className="caption-mono">PDF · DOCX · MD · TXT</p>
+        </div>
+      )}
 
       {/* Upload Metadata Modal */}
       <Modal

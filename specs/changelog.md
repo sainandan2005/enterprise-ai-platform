@@ -9,6 +9,8 @@ Fix Administrator-inclusive uploads and document delete/reindex UX.
   yet the Administrator cannot see.
 - Documents UI shows Reindex/Delete only to Administrators; non-admin users no longer
   see controls that always return 403. Upload hint updated.
+- Documents upload controls are hidden for roles without upload permission (Employee),
+  matching the upload endpoint's Administrator/HR/Finance/Engineering allow-list.
 - Local data repair: the existing HR-only resume document now has roles
   ["HR", "Administrator"] (DB row + Qdrant payload).
 - Added regression test; full suite 394 non-live (334 unit + 60 integration/e2e).
