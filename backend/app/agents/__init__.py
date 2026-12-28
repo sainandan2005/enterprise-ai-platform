@@ -41,12 +41,12 @@ CATEGORIES = [
 
 CLASSIFICATION_PROMPT = f"""Classify the user's question into exactly one category:
 
-- enterprise_documents: questions about policies, documents, procedures, benefits, guides, resumes, or specific people
+- enterprise_documents: questions about policies, documents, procedures, benefits, guides, resumes, or specific people. Questions about a named person's internship, education, work history, skills, or uploaded profile count here.
 - structured_data: questions about revenue, employees, departments, budgets, leave balances
 - relationship_query: who reports to whom, who works on which project, technology dependencies
 - calculation: pure arithmetic or math
 - multi_source: needs more than one category (e.g., revenue AND policy)
-- general_conversation: greetings, small talk, questions needing no company data
+- general_conversation: greetings, small talk, questions needing no company data. Do not choose this for a question about a named person's resume or work history.
 
 Categories: {', '.join(CATEGORIES)}
 
@@ -100,14 +100,31 @@ class OrchestrationAgent:
             return {**state, "classification": "enterprise_documents"}
 
     async def _classify_query(self, question: str) -> str:
+        classification = None
         try:
             raw = (await self._llm.complete(CLASSIFICATION_PROMPT, question, temperature=0.0)).strip().lower()
             for category in CATEGORIES:
                 if category in raw:
-                    return category
+                    classification = category
+                    break
         except Exception:
             pass
-        return self._heuristic_classify(question)
+        if classification is None:
+            classification = self._heuristic_classify(question)
+        if classification == "general_conversation" and self._looks_like_document_question(question):
+            return "enterprise_documents"
+        return classification
+
+    @staticmethod
+    def _looks_like_document_question(question: str) -> bool:
+        """Resume/profile questions are document questions, not small talk."""
+        q = question.lower()
+        terms = (
+            "resume", "curriculum vitae", "work experience", "work history",
+            "education", "university", "college", "graduated", "studied",
+            "certification", "employment", "internship",
+        )
+        return any(term in q for term in terms) or bool(re.search(r"\bintern(ship)?\b", q))
 
     @staticmethod
     def _heuristic_classify(question: str) -> str:
@@ -119,7 +136,7 @@ class OrchestrationAgent:
             return "structured_data"
         if re.search(r"\d+\s*[-+*/^%]\s*\d+", q):
             return "calculation"
-        if any(t in q for t in ("policy", "document", "procedure", "handbook", "guideline", "benefit", "resume", "who is")):
+        if any(t in q for t in ("policy", "document", "procedure", "handbook", "guideline", "benefit", "resume", "who is", "internship", "work experience", "education", "university", "college", "certification")):
             return "enterprise_documents"
         if any(t in q for t in ("hi", "hello", "how are you", "who are you", "thanks", "thank you")):
             return "general_conversation"

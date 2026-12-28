@@ -17,7 +17,7 @@ an evaluation harness, and a full-stack Next.js UI.**
 [![LLM](https://img.shields.io/badge/LLM-OpenAI--compatible%20endpoint-fb6b24)](#environment-variables)
 [![Frontend](https://img.shields.io/badge/frontend-Next.js_14-black?logo=next.js)](https://nextjs.org)
 [![MCP](https://img.shields.io/badge/tooling-MCP_SDK-6366f1)](https://github.com/modelcontextprotocol/python-sdk)
-[![Tests](https://img.shields.io/badge/tests-394%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
+[![Tests](https://img.shields.io/badge/tests-396%20non--live-brightgreen)](./.github/workflows/backend-ci.yml)
 [![Benchmark](https://img.shields.io/badge/benchmark-57%20questions-blue)](./docs/evaluation/README.md)
 [![Containers](https://img.shields.io/badge/containers-10%20(Docker%20Compose)-blue)](./docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](#license)
@@ -91,8 +91,8 @@ fit together, not to be dropped into production unchanged.
 | **Benchmark** | 57 hand-checked questions (49 answerable, 8 unanswerable) over 8 seeded documents; dataset v2. The committed baseline was re-recorded on 2026-12-17 with `--repeats 2` on the configured stack, after the metric/alignment and provider-neutral config changes (see [Evaluation](#evaluation)). |
 | **Expanded eval** | Separate `expanded-v1` suite: 24 docs / 43 chunks / 129 questions; two-pass mean: answer correctness 0.9801, claim faithfulness 0.8909, Recall@8 1.000 (saturated), refusal correctness 1.000. Includes candidate-depth ablations (top_n 8/10/50) and a retriever-only cross-document hard subset (24 questions, 2 gold docs each; Recall@8 0.979 under top_n=8). Not part of the committed gate; [details](./docs/evaluation/expanded_benchmark.md). |
 | **Expanded v2** | Distractor-hardened retrieval suite: 52 docs / 68 chunks / 165 questions (28 near-duplicate distractors, 36 multi-document questions). Retrieval-only default (hybrid + rerank): Recall@8 **0.9866** (no longer saturated), MRR 0.7086; vector+rerank 0.9888; hybrid no-rerank 0.7640. One answer pass completed with 0 generation failures after retrying the 18 rate-limited questions: answer correctness 0.7904, claim faithfulness 0.8720. Retrieval-only primary result above. [details](./docs/evaluation/expanded_benchmark_v2.md). |
-| **Tests** | 394 non-live tests: **334 unit** + **60 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
-| **CI** | Backend CI runs the 394 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
+| **Tests** | 396 non-live tests: **336 unit** + **60 integration/e2e**. Plus **5 live-infrastructure tests**, deselected by default (`pytest.ini`) because they need the Docker stack. |
+| **CI** | Backend CI runs the 396 non-live tests on Python 3.11, 3.12, and 3.13. Eval Quality Gate runs deterministic metric/planner unit tests and replays the **recorded** baseline. Frontend CI runs `tsc`, lint, and a production build. **CI does not run the live LLM benchmark.** |
 | **Retrieval** | Supported strategies: `hybrid` (default) and `vector`. BM25 exists as the lexical half of hybrid, not as a standalone strategy. Query enhancement is off by default; reranking is on by default. |
 | **Conversation** | Messages are persisted, listed, and deletable. Prior turns are **not** sent to the model — there is no multi-turn conversation memory. |
 | **Admin** | Health/status, collections, logs, and user management (list, create, edit, reset password), with CRUD errors surfaced in the UI modals. Not read-only; no delete-user endpoint. |
@@ -616,7 +616,7 @@ The deterministic replay in CI works regardless.
 ```bash
 cd backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
-pytest                  # 394 non-live tests: 334 unit + 60 integration/e2e
+pytest                  # 396 non-live tests: 336 unit + 60 integration/e2e
 pytest -m live          # 5 live-infrastructure tests (Docker stack required)
 ```
 
@@ -637,7 +637,7 @@ provider secret.
 
 What CI runs:
 
-- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 394
+- **Backend CI** ([workflow](./.github/workflows/backend-ci.yml)): `pytest -q` (the 396
   non-live tests) on Python 3.11, 3.12, and 3.13.
 - **Eval Quality Gate** ([workflow](./.github/workflows/eval-gate.yml)): five
   deterministic test modules plus the recorded-baseline replay. The live benchmark job

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.4 — 2026-12-28
+
+Resume/profile questions no longer get misclassified as general conversation.
+
+- LLM classification sometimes returned `general_conversation` for a question about a
+  named person's internship; the agent then planned no tools and gave a no-context
+  refusal. Added a post-classification guard: resume/profile terms (internship,
+  resume, education, work history, etc.) force `enterprise_documents`. Strengthened
+  the classifier prompt, heuristic fallback, and added two tests (resume question and
+  plain greeting).
+- Verified HR chat: question now routes to `enterprise_rag`, returns both internships
+  (JPMorgan Chase & Co. and Igebra.ai) with 8 resume/other citations.
+- Tests: 396 non-live (336 unit + 60 integration/e2e) + 5 live. Backend rebuilt.
+
 ## 1.4.3 — 2026-12-28
 
 Fix Administrator-inclusive uploads and document delete/reindex UX.

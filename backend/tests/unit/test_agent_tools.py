@@ -17,6 +17,25 @@ class _NoOpLLM:
         yield ""
 
 
+class _ClassifyLLM:
+    async def complete(self, *a, **k):
+        return "general_conversation"
+
+
+@pytest.mark.asyncio
+async def test_resume_question_cannot_be_routed_as_small_talk():
+    agent = OrchestrationAgent(_ClassifyLLM(), None, None, None)
+    assert await agent._classify_query(
+        "Where did Sainandan Mannepalli complete his internship at?"
+    ) == "enterprise_documents"
+
+
+@pytest.mark.asyncio
+async def test_plain_greeting_still_routes_to_small_talk():
+    agent = OrchestrationAgent(_ClassifyLLM(), None, None, None)
+    assert await agent._classify_query("Hello!") == "general_conversation"
+
+
 @pytest.mark.asyncio
 async def test_plan_routes_enterprise_documents_to_rag(admin_user):
     agent = OrchestrationAgent(_NoOpLLM(), None, None, None)
