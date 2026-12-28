@@ -16,11 +16,11 @@ import type { User } from "@/lib/types";
  *   fill and ink text, with no icon set to compete at that size.
  */
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { href: string; label: string; roles?: string[] }[] = [
   { href: "/chat", label: "Chat" },
   { href: "/documents", label: "Documents" },
-  { href: "/evaluation", label: "Evaluation" },
-  { href: "/admin", label: "Administration" },
+  { href: "/evaluation", label: "Evaluation", roles: ["Administrator", "Engineering"] },
+  { href: "/admin", label: "Administration", roles: ["Administrator"] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -40,6 +40,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.refresh();
   }
 
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.roles || !user || (!!user.role && item.roles.includes(user.role)),
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex h-16 shrink-0 items-center gap-4 border-b border-hairline bg-canvas px-4 sm:px-6">
@@ -57,7 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label="Workspace"
           className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (

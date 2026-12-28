@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.2 — 2026-12-28
+
+Role-aware Evaluation navigation and access-denied UX.
+
+- The Evaluation nav item is shown only to Administrator and Engineering roles;
+  Administration is shown only to Administrator. Direct navigation by an
+  unauthorized role (for example HR) now shows an explicit restriction message
+  instead of the misleading "Unable to reach the evaluation API" error.
+- The evaluation page handles 403 responses from its two GET endpoints separately
+  from network failures; no backend authorization rule changed (evaluation remains
+  Administrator/Engineering-only).
+- Frontend typecheck and lint pass; frontend container rebuilt.
+
 ## 1.4.1 — 2026-12-27
 
 Expanded-v2 answer-generation pass completed cleanly after retrying 18 failures.

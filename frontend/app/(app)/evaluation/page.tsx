@@ -75,6 +75,7 @@ export default function EvaluationPage() {
   const [runs, setRuns] = useState<EvaluationRun[] | null>(null);
   const [benchmarks, setBenchmarks] = useState<BenchmarkReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
 
   const [runModalOpen, setRunModalOpen] = useState(false);
   const [suite, setSuite] = useState(SUITES[0]);
@@ -88,11 +89,23 @@ export default function EvaluationPage() {
 
   const load = useCallback(async () => {
     setError(null);
+    setForbidden(false);
     try {
       const [resultsResult, benchmarkResult] = await Promise.allSettled([
         fetchEvaluationResults(),
         fetchBenchmarks(),
       ]);
+      const forbiddenResult = [resultsResult, benchmarkResult].some(
+        (result) =>
+          result.status === "rejected" &&
+          result.reason instanceof ApiError &&
+          result.reason.status === 403,
+      );
+      if (forbiddenResult) {
+        setForbidden(true);
+        setError("Evaluation is available to Administrator and Engineering roles only.");
+        return;
+      }
       if (resultsResult.status === "fulfilled") {
         setRuns(resultsResult.value.runs ?? []);
       }
@@ -164,6 +177,21 @@ export default function EvaluationPage() {
     }
     return Array.from(names).sort();
   }, [comparedRuns]);
+
+  if (forbidden) {
+    return (
+      <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-2">
+          <span className="eyebrow">Evaluation</span>
+          <h1 className="display-lg">Evaluation is restricted.</h1>
+          <p className="max-w-xl text-sm leading-5 tracking-body-sm text-body">
+            This dashboard is available to Administrator and Engineering roles.
+          </p>
+        </div>
+        {error && <ErrorBanner message={error} onRetry={load} />}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-8">
