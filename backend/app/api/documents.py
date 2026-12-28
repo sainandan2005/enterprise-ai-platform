@@ -80,6 +80,11 @@ async def upload_document(
     # deduplicated while preserving order.
     default_roles = [user.role, "Administrator"]
     roles = [r.strip() for r in allowed_roles.split(",") if r.strip()] or list(dict.fromkeys(default_roles))
+    # Delete/reindex are Administrator-only. Keep the administrator in every
+    # upload's allow-list so a non-admin uploader cannot create a document that
+    # is visible to them but impossible for an administrator to administer.
+    if "Administrator" not in roles:
+        roles.append("Administrator")
     container = request.app.state.container
     document = await container.ingestion.ingest(
         db, filename=file.filename or "unnamed", data=data, title=title,

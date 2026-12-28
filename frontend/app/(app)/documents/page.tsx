@@ -9,11 +9,12 @@ import { Table, EmptyState, ErrorBanner, Spinner } from "@/components/ui/Table";
 import {
   deleteDocument,
   fetchDocuments,
+  fetchCurrentUser,
   reindexDocument,
   uploadDocument,
   ApiError,
 } from "@/lib/api-client";
-import type { DocumentRecord } from "@/lib/types";
+import type { DocumentRecord, User } from "@/lib/types";
 import { formatBytes, formatDateTime, formatRelativeTime } from "@/lib/format";
 
 /**
@@ -34,6 +35,7 @@ function isSupported(file: File): boolean {
 
 export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentRecord[] | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -66,7 +68,12 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     load();
+    fetchCurrentUser()
+      .then(setUser)
+      .catch(() => setUser(null));
   }, [load]);
+
+  const isAdmin = user?.role === "Administrator";
 
   async function handleFilesSelected(files: FileList | File[]) {
     const list = Array.from(files);
@@ -284,7 +291,7 @@ export default function DocumentsPage() {
               value={uploadMetadata.allowed_roles}
               onChange={(e) => setUploadMetadata((prev) => ({ ...prev, allowed_roles: e.target.value }))}
             />
-            <span className="text-xs text-mute">Defaults to your role + Administrator if left blank.</span>
+            <span className="text-xs text-mute">Defaults to your role; Administrator is always included.</span>
           </div>
 
           <div className="mt-4 flex justify-end gap-2">
@@ -359,19 +366,23 @@ export default function DocumentsPage() {
                       >
                         Details
                       </Button>
-                      <Button
-                        variant="secondary-sm"
-                        loading={busyId === document.id}
-                        onClick={() => handleReindex(document)}
-                      >
-                        Reindex
-                      </Button>
-                      <Button
-                        variant="danger"
-                        onClick={() => setDeleteDoc(document)}
-                      >
-                        Delete
-                      </Button>
+                      {isAdmin && (
+                        <>
+                          <Button
+                            variant="secondary-sm"
+                            loading={busyId === document.id}
+                            onClick={() => handleReindex(document)}
+                          >
+                            Reindex
+                          </Button>
+                          <Button
+                            variant="danger"
+                            onClick={() => setDeleteDoc(document)}
+                          >
+                            Delete
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

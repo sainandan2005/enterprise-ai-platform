@@ -91,8 +91,9 @@ Limits of this control:
 - It is document-level role filtering, not per-user or per-tenant. There is no
   multi-tenancy.
 - Uploaders choose `allowed_roles` and `security_level`; labels are not validated by a
-  policy layer. The default `allowed_roles` is uploader role + Administrator, which
-  means an admin upload is Administrator-only unless explicit roles are passed.
+  policy layer. Every upload's `allowed_roles` always includes Administrator even if
+  the explicit list omits it, because delete/reindex remain Administrator-only. The
+  Documents UI shows those actions only to Administrators.
 - SQL result rows are **not** role-scoped; natural-language GraphRAG is ACL-scoped
   through single-hop templates (raw Cypher is Administrator-only). See
   [Tool safety](#tool-safety).

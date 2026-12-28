@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.3 — 2026-12-28
+
+Fix Administrator-inclusive uploads and document delete/reindex UX.
+
+- Uploads now always include Administrator in `allowed_roles`, even when an explicit
+  list omits it. This prevents HR-only documents that only an Administrator can delete
+  yet the Administrator cannot see.
+- Documents UI shows Reindex/Delete only to Administrators; non-admin users no longer
+  see controls that always return 403. Upload hint updated.
+- Local data repair: the existing HR-only resume document now has roles
+  ["HR", "Administrator"] (DB row + Qdrant payload).
+- Added regression test; full suite 394 non-live (334 unit + 60 integration/e2e).
+  Frontend typecheck/lint pass; backend and frontend containers rebuilt.
+
 ## 1.4.2 — 2026-12-28
 
 Role-aware Evaluation navigation and access-denied UX.

@@ -101,8 +101,9 @@ one-command re-index for seeded documents without re-running the whole seeder.
 - **Uploads are not deduplicated.** Every upload gets a unique document ID; the SHA-256
   checksum is recorded but not used to detect duplicates.
 - **Document chapters/labels are uploader-chosen.** `security_level`, `department`, and
-  `allowed_roles` are form fields; there is no approval or policy check. The default
-  `allowed_roles` is the uploader's role plus Administrator.
+  `allowed_roles` are form fields; there is no approval or policy check. Every upload
+  always includes Administrator in `allowed_roles` (the uploader cannot exclude it),
+  and defaults to the uploader's role plus Administrator.
 - **No malware scanning, content moderation, or PII redaction** on upload. Extensions,
   size, non-empty content, and parseability are the validation boundary.
 - **Original bytes are stored in a flat shared directory** (`UPLOAD_DIR/<id>.<ext>`);
@@ -252,7 +253,7 @@ for guarantees.
   `_can_view_document`, so titles/source/roles cannot leak to a role that could not
   retrieve the chunks; an empty `allowed_roles` list matches no role (fail-closed), and
   even Administrator must be listed in `allowed_roles` to see a document through
-  retrieval or metadata. All seeded documents and default uploads include
+  retrieval or metadata. All seeded documents and all uploads include
   `Administrator`. The general helper `is_chunk_authorized` still contains an
   Administrator bypass for non-Qdrant callers; the retrieval filter and document
   endpoints do not rely on it.
@@ -445,8 +446,8 @@ Compose.
   routing, API, ingestion, retrieval, evaluation, reindex, seed, security-hardening,
   and evaluation-alignment flows without Docker. Only the five `live` tests touch real
   infrastructure, and they are deselected by default.
-- **The test count is a moving number.** At this commit pytest collects **393 non-live
-  tests (334 unit + 59 integration/e2e)** and **5 live tests**. If tests change, update the
+- **The test count is a moving number.** At this commit pytest collects **394 non-live
+  tests (334 unit + 60 integration/e2e)** and **5 live tests**. If tests change, update the
   README, this page, and the profile blurb together.
 - **No load, chaos, or long-running soak tests.** Performance numbers from the
   evaluation baseline are single-run means on one machine, not throughput or scaling

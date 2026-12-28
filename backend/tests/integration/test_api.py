@@ -87,6 +87,21 @@ class TestDocumentsApi:
         gone = await client.get(f"{API}/documents/{document['id']}", headers=_auth(token))
         assert gone.status_code == 404
 
+    @pytest.mark.asyncio
+    async def test_upload_always_includes_administrator(self, client, admin_user):
+        token = await _login(client, "admin@test.local")
+        content = b"# HR-only note\n\nThis note is scoped to HR. " * 8
+        files = {"file": ("hr-note.md", io.BytesIO(content), "text/markdown")}
+        upload = await client.post(f"{API}/documents", headers=_auth(token), files=files,
+                                   data={"allowed_roles": "HR"})
+        assert upload.status_code == 201, upload.text
+        document = upload.json()["data"]
+        assert set(document["allowed_roles"]) == {"HR", "Administrator"}
+        listing = await client.get(f"{API}/documents", headers=_auth(token))
+        assert document["id"] in {d["id"] for d in listing.json()["data"]}
+        deleted = await client.delete(f"{API}/documents/{document['id']}", headers=_auth(token))
+        assert deleted.status_code == 200
+
 
 class TestRetrievalApi:
     @pytest.mark.asyncio
