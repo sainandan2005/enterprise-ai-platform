@@ -4,16 +4,16 @@ sequenceDiagram
     User->>Backend: POST /api/v1/auth/login {email, password}
     Backend->>Postgres: lookup user, bcrypt verify
     Backend-->>User: {access_token, refresh_token, user}
-    User->>Backend: Authorization: Bearer <access_token>
+    User->>Backend: Authorization: Bearer [access_token]
     Backend->>Backend: decode JWT (HS256), require type=access
-    Backend->>Postgres: check jti not in revoked_tokens; load active user
+    Backend->>Postgres: check jti not in revoked_tokens, load active user
     alt valid and not revoked
         Backend-->>User: protected response
     else missing/invalid/revoked
         Backend-->>User: 401 AUTHENTICATION_FAILED
     end
     User->>Backend: POST /api/v1/auth/refresh {refresh_token}
-    Backend->>Postgres: check refresh jti not revoked; load active user
+    Backend->>Postgres: check refresh jti not revoked, load active user
     alt refresh valid and unused
         Backend->>Postgres: revoke old refresh jti + issue new access/refresh pair (one transaction)
         Backend-->>User: {access_token, refresh_token}
@@ -22,4 +22,4 @@ sequenceDiagram
     end
     User->>Backend: POST /api/v1/auth/logout (Bearer access + optional refresh_token body)
     Backend->>Postgres: insert access jti and supplied refresh jti into revoked_tokens
-    Note over Backend,Postgres: The Next.js logout route sends both cookies, then clears them.<br/>Password reset does not revoke existing tokens; no rate limiting/lockout.
+    Note over Backend,Postgres: The Next.js logout route sends both cookies, then clears them.<br/>Password reset does not revoke existing tokens. No rate limiting or lockout.

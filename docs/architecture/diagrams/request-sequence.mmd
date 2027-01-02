@@ -24,4 +24,4 @@ sequenceDiagram
     Backend-->>Frontend: ApiResponse JSON
     Frontend-->>User: rendered answer + citations
 
-    Note over User,Frontend: Streaming variant: POST /api/v1/chat/stream runs<br/>classify -> plan -> tools via run_pipeline(), then streams<br/>meta/delta/error/done SSE events; it skips the aggregate node.
+    Note over User,Frontend: Streaming variant: POST /api/v1/chat/stream runs<br/>classify, plan, tools via run_pipeline(), then streams<br/>meta/delta/error/done SSE events. It skips the aggregate node.

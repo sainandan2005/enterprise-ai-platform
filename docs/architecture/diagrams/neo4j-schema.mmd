@@ -11,4 +11,4 @@ flowchart TD;
     Emp -->|WORKS_ON| Proj
     Proj -->|USES| Tech
     Proj -->|DEPENDS_ON| Tech
-    Note["The graph starts empty; there is no hardcoded demo seed.<br/>With GRAPH_EXTRACTION_ENABLED=true, uploads/reindexes MERGE entities and edges<br/>with allowed_roles, security_rank, source_document_id, source_chunk_id,<br/>evidence and extraction metadata.<br/>Deletion/reindex removes only the document's derived edges.<br/>GraphRAG uses LLM-generated, regex-guarded Cypher; provenance columns are requested in RETURN."]
+    Note["The graph starts empty; there is no hardcoded demo seed.<br/>With GRAPH_EXTRACTION_ENABLED=true, uploads/reindexes MERGE entities and edges<br/>with allowed_roles, security_rank, source_document_id, source_chunk_id,<br/>evidence and extraction metadata.<br/>Deletion/reindex removes only the document's derived edges.<br/>GraphRAG natural language uses a validated single-hop plan and a fixed ACL-scoped template.<br/>Raw Cypher is Administrator-only and regex-guarded."]

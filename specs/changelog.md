@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.6 — 2027-01-02
+
+Documentation and Mermaid-diagram maintenance.
+
+- Validation of all 32 `.mmd` files with `@mermaid-js/mermaid-cli@11.4.2` found five
+  parse failures: `authn-flow`, `document-lifecycle`, `langgraph-workflow`,
+  `overall-system-architecture`, and `request-sequence`. Fixed semicolon/arrow/pipe
+  and edge-label quoting issues without changing their meaning; all 32 now compile.
+- Reconciled stale architecture claims: Neo4j is document-derived and starts empty
+  (not a MERGE-seeded demo org graph), and GraphRAG natural language uses the
+  validated ACL-scoped template rather than LLM-written Cypher (raw Cypher remains
+  Administrator-only).
+- Checked local Markdown relative links across docs/README: 0 broken.
+- Architecture README now records the Mermaid CLI version/validation command.
+
 ## 1.4.5 — 2026-12-28
 
 Make small-talk routing conservative and generic.

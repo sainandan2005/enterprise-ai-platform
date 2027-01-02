@@ -368,6 +368,13 @@ They are design aids that reflect this architecture; where a diagram simplifies 
 flow (for example, showing a "typical" hybrid request), the text above and the code
 remain authoritative.
 
+All 32 diagrams were compiled successfully with
+`@mermaid-js/mermaid-cli@11.4.2` on 2027-01-02. Re-run after editing, for example:
+
+```powershell
+npx --yes @mermaid-js/mermaid-cli@11.4.2 -i docs/architecture/diagrams/graphrag-workflow.mmd -o out.svg
+```
+
 | # | Diagram | File |
 |---|---------|------|
 | 1 | Overall System Architecture | [overall-system-architecture.mmd](./diagrams/overall-system-architecture.mmd) |

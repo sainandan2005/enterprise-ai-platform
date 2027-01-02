@@ -5,6 +5,6 @@ stateDiagram-v2
     planner --> execute_tools: fixed minimal-tool plan
     execute_tools --> aggregate: all planned tools finished
     aggregate --> [*]: complete() once, answer synthesized
-    note right of execute_tools: Tool dispatch inside one node:<br/>enterprise_rag | sql | graphrag | calculator | filesystem.<br/>Each tool retried once only on transient errors;<br/>no graph-level retry cycle.
-    note right of aggregate: Streaming (/chat/stream) bypasses aggregate:<br/>run_pipeline() = classify -> planner -> execute_tools,<br/>then build_prompt() + stream_answer().
-    note right of planner: relationship_query plans graphrag + enterprise_rag;<br/>enterprise_documents + file/upload phrase adds filesystem.
+    note right of execute_tools: Tool dispatch inside one node - enterprise_rag, sql, graphrag, calculator, filesystem. Each tool retried once only on transient errors, no graph-level retry cycle.
+    note right of aggregate: Streaming (/chat/stream) bypasses aggregate. run_pipeline() = classify, planner, execute_tools, then build_prompt() + stream_answer().
+    note right of planner: relationship_query plans graphrag and enterprise_rag, enterprise_documents with file or upload phrase adds filesystem.

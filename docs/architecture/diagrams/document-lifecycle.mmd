@@ -6,9 +6,9 @@ stateDiagram-v2
     Chunked --> Embedded: embedding-service /embed (BGE-small-en-v1.5)
     Embedded --> Indexed: Qdrant upsert (enterprise-documents) + PostgreSQL metadata
     Indexed --> Searchable: retrieval with role/security filters
-    Searchable --> Removed: DELETE /documents/{id} (Administrator)<br/>metadata + Qdrant vectors removed; stored original file remains
+    Searchable --> Removed: DELETE /documents/{id} (Administrator)<br/>metadata + Qdrant vectors removed, stored original file remains
     Removed --> [*]
     Indexed --> Reindexed: POST /documents/{id}/reindex (Administrator)
     Reindexed --> Indexed: staged vector swap under a temp ID, same row, version +1 on success
-    note right of Reindexed: Requires the stored original file (UPLOAD_DIR).<br/>Seeded documents have none, so reindex returns "Original file is not stored";<br/>re-run the seeder instead. Failure before the swap keeps old vectors.
+    note right of Reindexed: Requires the stored original file (UPLOAD_DIR).<br/>Seeded documents have none, so reindex returns Original file is not stored,<br/>re-run the seeder instead. Failure before the swap keeps old vectors.
     note right of Uploaded: The seeder runs this pipeline for the 8 samples<br/>when Qdrant + embedding-service are reachable (pending docs retried on next run).<br/>Seeder reruns never reset existing demo passwords.

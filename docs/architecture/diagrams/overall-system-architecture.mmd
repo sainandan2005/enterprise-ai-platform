@@ -22,7 +22,7 @@ flowchart TB;
         subgraph Datastores["Datastores"]
             PG[(PostgreSQL 16<br/>users, documents,<br/>business data, conversations)]
             QD[(Qdrant<br/>chunks + vectors<br/>enterprise-documents)]
-            NJ[(Neo4j 5<br/>demo org graph, MERGE-seeded)]
+            NJ[(Neo4j 5<br/>document-derived graph<br/>starts empty)]
         end
 
         subgraph Obs["Observability"]
@@ -43,7 +43,7 @@ flowchart TB;
     Backend --> QD
     Backend --> NJ
     Backend --> LLM
-    Prom -->|scrapes /api/v1/metrics| Backend
-    Prom -->|scrapes /metrics| QD
+    Prom -->|"scrapes /api/v1/metrics"| Backend
+    Prom -->|"scrapes /metrics"| QD
     Prom --> Graf
-    Backend -->|OTLP HTTP traces (manual spans)| OTLP
+    Backend -->|"OTLP HTTP traces (manual spans)"| OTLP

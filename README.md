@@ -150,8 +150,8 @@ Known gaps are collected in [`docs/limitations.md`](./docs/limitations.md).
 - LangGraph agent: classify → plan → execute tools → aggregate (non-streaming); the
   streaming path runs classify → plan → tools and then streams the answer directly
 - Tools: Enterprise RAG, SQL (NL→tokenizer/allowlist-validated SELECT), GraphRAG
-  (NL→regex-guarded Cypher), calculator, and a filesystem tool that lists uploaded
-  filenames
+  (NL→validated single-hop plan + ACL-scoped template; raw Cypher Administrator-only),
+  calculator, and a filesystem tool that lists uploaded filenames
 - Persisted conversation history (list, read, delete) — storage and viewing only, not
   model memory
 - Evaluation suite with a 57-question dataset, deterministic metrics, per-question
